@@ -4,6 +4,7 @@ import type { PublicExperienceScope } from "../../lib/publicExperience.mjs";
 import { getPublicApplicationAccess, usePublicSiteExperience } from "../../lib/publicSiteExperience";
 import type { PublicPhaseOption } from "../../lib/publicSiteExperience";
 import type { PublicHostnameResolution } from "../../lib/publicHostResolver";
+import { isHopkinsPublicProject } from "../../lib/publicProjectIdentity.mjs";
 
 const PublicApplicationForm = lazy(() => import("../../components/public/PublicApplicationForm").then((module) => ({ default: module.PublicApplicationForm })));
 const PublicApplicationPage = lazy(() => import("./PublicApplicationPage").then((module) => ({ default: module.PublicApplicationPage })));
@@ -41,7 +42,9 @@ export function PublicExperienceRoute({
   );
 
   if (!pathScopeMatches || lockedPhaseMismatch) return <PublicUnavailable message="This public project path does not match its verified tenant, project, or phase." />;
-  if (isLoading) return <main className="grid min-h-screen place-items-center px-4" role="status">Loading public project information…</main>;
+  if (isLoading) return <main className="grid min-h-screen place-items-center px-4" role="status">
+    {mapRoute && isHopkinsPublicProject(binding.tenantSlug, binding.projectSlug) ? "Loading Hopkins Grove map…" : "Loading public project information…"}
+  </main>;
   if (isError || !data) {
     return <PublicUnavailable message={error instanceof Error ? error.message : "This public project could not be verified."} />;
   }
@@ -63,7 +66,7 @@ export function PublicExperienceRoute({
     : undefined;
 
   if (mapRoute) {
-    return <EmbeddableMapPage hostname={hostname} scope={scope} phases={phases} showPrices={enabledModules.pricing} applyWithOutline={applyWithOutline} />;
+    return <EmbeddableMapPage hostname={hostname} scope={scope} phases={phases} showPrices={enabledModules.pricing} companyLogoUrl={data.company.logo_url} applyWithOutline={applyWithOutline} />;
   }
 
   const initialOutline = searchParams.get("apply_feature") || undefined;

@@ -313,6 +313,62 @@
   }
 }
 
+@media (max-width: 480px) {
+  .hopkins-standalone-shell {
+    height: auto !important;
+    min-height: 100dvh;
+    overflow: visible;
+  }
+
+  [data-map-presentation="hopkins-standalone"] {
+    height: auto !important;
+    min-height: 0;
+    flex: 0 0 auto;
+    overflow: visible;
+  }
+
+  .hopkins-map-layout {
+    grid-template-rows: calc(60.5dvh + 3.25rem) auto !important;
+    flex: 0 0 auto;
+    min-height: 0;
+    overflow: visible;
+  }
+
+  .hopkins-map-stage {
+    height: calc(60.5dvh + 3.25rem);
+    min-height: calc(60.5dvh + 3.25rem);
+    flex: 0 0 auto;
+    width: 100%;
+    overflow: hidden;
+  }
+
+  .hopkins-map-phone-canvas {
+    inset: 0 0 3.25rem !important;
+    height: calc(100% - 3.25rem) !important;
+  }
+
+  .hopkins-map-phone-controls {
+    position: absolute;
+    z-index: 20;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    height: 3.25rem;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  [data-map-presentation="hopkins-standalone"] aside {
+    max-height: none !important;
+    overflow: visible !important;
+    padding-bottom: calc(0.5rem + env(safe-area-inset-bottom));
+  }
+
+  [data-map-presentation="hopkins-standalone"] [data-testid="hopkins-pricing-legend"] > div {
+    max-height: 16dvh;
+    overflow-y: auto;
+  }
+}
+
 @media print {
   @page {
     margin: 0.5in;

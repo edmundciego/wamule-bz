@@ -4,7 +4,7 @@ import { PublicLotMap, type PublicLotColourView, type PublicLotFilter } from "..
 import type { PublicExperienceScope } from "../../lib/publicExperience.mjs";
 import type { PublicPhaseOption } from "../../lib/publicSiteExperience";
 import { applyPublicPageMetadata, publicCanonicalUrl } from "../../lib/publicPageMetadata";
-import { isHopkinsPublicProject } from "../../lib/referencePlotPricing.mjs";
+import { isHopkinsPublicProject } from "../../lib/publicProjectIdentity.mjs";
 
 function displaySlug(slug: string): string {
   return slug.split("-").filter(Boolean).map((part) => part[0].toUpperCase() + part.slice(1)).join(" ");
@@ -15,12 +15,14 @@ export function EmbeddableMapPage({
   scope,
   phases,
   showPrices,
+  companyLogoUrl,
   applyWithOutline,
 }: {
   hostname?: string;
   scope: PublicExperienceScope;
   phases: PublicPhaseOption[];
   showPrices: boolean;
+  companyLogoUrl?: string | null;
   applyWithOutline?: (ref: string) => void;
 }) {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -32,6 +34,7 @@ export function EmbeddableMapPage({
   const initialFeatureRef = searchParams.get("feature") ?? undefined;
   const requestedPhase = searchParams.get("phase") ?? scope.phaseSlug;
   const hopkinsProject = isHopkinsPublicProject(scope.tenantSlug, scope.projectSlug);
+  const showHopkinsDemoBanner = hopkinsProject && searchParams.get("demo") === "1";
   const [projectContext, setProjectContext] = useState(() => ({
     projectName: displaySlug(scope.projectSlug),
     companyName: displaySlug(scope.tenantSlug),
@@ -54,7 +57,16 @@ export function EmbeddableMapPage({
   }
 
   return (
-    <main className="relative flex h-screen w-screen flex-col overflow-hidden bg-background" style={{ width: "100vw", height: "100vh" }}>
+    <main className={hopkinsProject
+      ? "hopkins-standalone-shell relative flex h-[100dvh] min-h-0 w-screen flex-col overflow-hidden bg-background"
+      : "relative flex h-screen w-screen flex-col overflow-hidden bg-background"}
+    style={{ width: "100vw", height: hopkinsProject ? "100dvh" : "100vh" }}>
+      {showHopkinsDemoBanner ? (
+        <div className="flex min-h-10 shrink-0 items-center justify-center gap-1 border-b border-[#e5e0d6] bg-[#f7f5ef] px-3 py-2 text-center text-xs text-[#2d2317] sm:text-sm" role="note">
+          <strong>Hopkins Grove demo.</strong>
+          <span>Prices shown are reference prices from the Hopkins Grove PDF.</span>
+        </div>
+      ) : null}
       {phases.length > 1 && !hopkinsProject ? <label className="absolute left-4 top-4 z-50 flex items-center gap-2 rounded-md border bg-card/95 px-3 py-2 text-sm shadow-sm">
         <span>Phase</span>
         <select aria-label="Project phase" value={scope.phaseSlug} onChange={(event) => changePhase(event.target.value)} className="bg-transparent font-semibold">
@@ -72,6 +84,9 @@ export function EmbeddableMapPage({
         initialLotNumber={initialLot}
         initialFeatureRef={initialFeatureRef}
         showPrices={showPrices}
+        standaloneHopkins={hopkinsProject}
+        headerLogoUrl={companyLogoUrl}
+        headerLogoAlt={scope.tenantSlug === "hopkins-grove" ? "Hopkins Grove logo" : undefined}
         enableInquiry
         onProjectContext={updateProjectContext}
         onApplyWithPlot={applyWithOutline ? (parcel) => {

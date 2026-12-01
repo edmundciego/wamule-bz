@@ -1,6 +1,6 @@
-export function isHopkinsPublicProject(tenantSlug, projectSlug) {
-  return tenantSlug === "hopkins-grove" && projectSlug === "hopkins-grove";
-}
+import { isHopkinsPublicProject } from "./publicProjectIdentity.mjs";
+
+export { isHopkinsPublicProject };
 
 export function hasHopkinsReferencePricing(map) {
   return map?.map_experience_mode === "demo"
