@@ -120,10 +120,11 @@ Deno.serve(async (request) => {
 
   if (input.preferred_map_feature_refs.length > 0) {
     const { data: features, error: featureError } = await client.from("map_features")
-      .select("identity_id").eq("tenant_id", tenantId).eq("project_id", projectId).eq("phase_id", phaseId)
+      .select("identity_id, feature_kind").eq("tenant_id", tenantId).eq("project_id", projectId).eq("phase_id", phaseId)
       .eq("snapshot_id", activeSnapshot.id).eq("is_active", true).eq("public_visible", true)
       .in("identity_id", input.preferred_map_feature_refs);
-    const found = new Set((features ?? []).map((feature) => String(feature.identity_id).toLowerCase()));
+    const found = new Set((features ?? []).filter((feature) => feature.feature_kind === "demo_plot")
+      .map((feature) => String(feature.identity_id).toLowerCase()));
     if (featureError) {
       console.error("Hopkins map preference validation failed", safeError(featureError));
       return json({ error: "The selected Hopkins map references could not be verified. Please try again." }, 503);

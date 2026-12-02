@@ -220,7 +220,7 @@ Deno.serve(async (request) => {
 
   if (project?.mapExperienceMode === "demo") {
     const { data: features, error: featureError } = await supabase.from("map_features")
-      .select("identity_id, demo_label, map_polygon, provenance")
+      .select("identity_id, demo_label, feature_kind, map_polygon, provenance")
       .eq("tenant_id", organization.id).eq("project_id", project.id).eq("phase_id", phase.id)
       .eq("snapshot_id", publication.snapshotId).eq("is_active", true).eq("public_visible", true)
       .order("demo_label", { ascending: true });
@@ -228,6 +228,18 @@ Deno.serve(async (request) => {
       console.error("get-public-lots demo feature query failed", featureError.message);
       return json({ error: "Could not load the current demo map." }, 503);
     }
+    const featureRefs = (features ?? []).map((feature) => String(feature.identity_id));
+    const { data: featureContent, error: featureContentError } = featureRefs.length
+      ? await supabase.from("project_plot_content").select("identity_id, area_value, area_unit, area_basis")
+        .eq("tenant_id", organization.id).eq("project_id", project.id).eq("phase_id", phase.id)
+        .eq("public_visible", true).in("identity_id", featureRefs)
+      : { data: [], error: null };
+    if (featureContentError) {
+      // Area is optional public detail. If its lookup fails, the map remains
+      // available and no area is represented as verified.
+      console.error("get-public-lots demo plot content lookup failed", featureContentError.message);
+    }
+    const contentByIdentity = new Map((featureContent ?? []).map((content) => [String(content.identity_id), content]));
     const includeHopkinsSource = organization.slug === "hopkins-grove" && project.slug === "hopkins-grove";
     return json({
       tenant: { name: organization.name, slug: organization.slug },
@@ -240,12 +252,31 @@ Deno.serve(async (request) => {
       theme,
       parcels: [],
       features: (features ?? []).map((feature) => {
+        const featureKind = feature.feature_kind === "demo_plot" || feature.feature_kind === "common_area"
+          || feature.feature_kind === "amenity"
+          ? feature.feature_kind
+          : "unknown";
+        const plotEligible = featureKind === "demo_plot";
+        const content = contentByIdentity.get(String(feature.identity_id));
+        const areaValue = Number(content?.area_value);
+        const areaUnit = content?.area_unit;
+        const hasVerifiedRecordedArea = plotEligible && content?.area_basis === "recorded"
+          && Number.isFinite(areaValue) && areaValue > 0
+          && (areaUnit === "m2" || areaUnit === "ft2" || areaUnit === "acres");
         const output: Record<string, unknown> = {
           map_feature_ref: String(feature.identity_id),
-          demo_label: String(feature.demo_label),
+          demo_label: plotEligible ? String(feature.demo_label)
+            : featureKind === "common_area" ? "Park / Open space"
+              : featureKind === "amenity" && includeHopkinsSource ? "Map area"
+                : featureKind === "amenity" ? String(feature.demo_label) : "Map feature",
+          feature_kind: featureKind,
+          selection_eligible: plotEligible,
+          inquiry_eligible: plotEligible,
+          recorded_area_value: hasVerifiedRecordedArea ? areaValue : null,
+          recorded_area_unit: hasVerifiedRecordedArea ? areaUnit : null,
           map_polygon: sanitizePolygon(feature.map_polygon),
         };
-        if (includeHopkinsSource) {
+        if (includeHopkinsSource && plotEligible) {
           const provenance = feature.provenance && typeof feature.provenance === "object" && !Array.isArray(feature.provenance)
             ? feature.provenance as Record<string, unknown>
             : {};

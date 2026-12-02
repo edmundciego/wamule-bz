@@ -40,6 +40,20 @@ test("get-public-lots returns the public availability schema with CORS", async (
   assert.doesNotMatch(source, /gemini_api_key/);
 });
 
+test("demo map features expose fail-closed selection eligibility and suppress open-space plot metadata", async () => {
+  const source = await read("supabase/functions/get-public-lots/index.ts");
+  assert.match(source, /select\("identity_id, demo_label, feature_kind, map_polygon, provenance"\)/);
+  assert.match(source, /const plotEligible = featureKind === "demo_plot"/);
+  assert.match(source, /selection_eligible: plotEligible/);
+  assert.match(source, /inquiry_eligible: plotEligible/);
+  assert.match(source, /content\?\.area_basis === "recorded"/);
+  assert.match(source, /recorded_area_value: hasVerifiedRecordedArea \? areaValue : null/);
+  assert.match(source, /recorded_area_unit: hasVerifiedRecordedArea \? areaUnit : null/);
+  assert.match(source, /featureKind === "common_area" \? "Park \/ Open space"/);
+  assert.match(source, /featureKind === "amenity" && includeHopkinsSource \? "Map area"/);
+  assert.match(source, /if \(includeHopkinsSource && plotEligible\)/);
+});
+
 test("get-public-lots joins the tier catalogue and computes the effective price", async () => {
   const source = await read("supabase/functions/get-public-lots/index.ts");
 
@@ -83,7 +97,7 @@ test("get-public-lots scopes map, settings, tiers, and parcels to a selected pro
 test("get-public-lots normalizes is_default before legacy project rows are filtered", async () => {
   const source = await read("supabase/functions/get-public-lots/index.ts");
   assert.match(source, /applyProjectAndVersionScope,[\s\S]*?chooseResolvedProject,[\s\S]*?from "\.\/project-scope\.mjs"/);
-  assert.match(source, /project: chooseResolvedProject\(rows, slug\)/);
+  assert.match(source, /const selected = chooseResolvedProject\(rows, slug\)/);
 
   const rows = [
     { id: "default-id", slug: "main", name: "Main", is_default: true },

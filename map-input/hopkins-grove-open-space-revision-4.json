@@ -1,0 +1,116 @@
+{
+  "format": "wamule-map-package-revision-delta",
+  "dataset_id": "4d6d24f2-c31c-4854-b097-3b32e5c09d19",
+  "base_revision": 3,
+  "target_revision": 4,
+  "expected_outline_count": 775,
+  "source_image_sha256": "d82e5880371e8de7821650cf0d1c1e70e5dfac6091cca2db73a8de085f3241be",
+  "expected_stable_identity_matches": 775,
+  "changes": [
+    {
+      "key": "detection:L-310",
+      "map_feature_ref": "d69dab72-3829-44b5-b0b3-d8a43dffdb7b",
+      "source_number": "Plot 330",
+      "kind": "common_area",
+      "basis": "confirmed Creekside Park perimeter"
+    },
+    {
+      "key": "detection:L-114",
+      "map_feature_ref": "8f837dec-31dc-4ac7-a11d-14feb1a76029",
+      "source_number": "Plot 126",
+      "kind": "common_area",
+      "basis": "confirmed interior outline within The Fork park tract"
+    },
+    {
+      "key": "detection:L-135",
+      "map_feature_ref": "cce4920c-5f19-4300-b886-83fc9cba2af0",
+      "source_number": "Plot 147",
+      "kind": "common_area",
+      "basis": "confirmed interior outline within The Fork park tract"
+    },
+    {
+      "key": "detection:L-153",
+      "map_feature_ref": "7e9b2a3e-2a71-4ffa-9cdb-7833bac34127",
+      "source_number": "Plot 164",
+      "kind": "common_area",
+      "basis": "confirmed interior outline within The Fork park tract"
+    },
+    {
+      "key": "detection:L-154",
+      "map_feature_ref": "2feb79e0-eddf-47a9-922e-ed33e44be820",
+      "source_number": "Plot 165",
+      "kind": "amenity",
+      "basis": "creek-reserve overlap; eligibility withheld pending boundary confirmation"
+    },
+    {
+      "key": "detection:L-173",
+      "map_feature_ref": "f307d79b-e687-4927-b7aa-206fb26f392f",
+      "source_number": "Plot 187",
+      "kind": "amenity",
+      "basis": "creek-reserve/site-edge wedge; eligibility withheld pending boundary confirmation"
+    },
+    {
+      "key": "detection:L-284",
+      "map_feature_ref": "7a437a33-99a4-404f-aca5-a07f49867142",
+      "source_number": "Plot 304",
+      "kind": "amenity",
+      "basis": "reserve fragment; non-plot pending boundary confirmation"
+    },
+    {
+      "key": "detection:L-360",
+      "map_feature_ref": "4eed7cd9-31a0-4275-95a6-96058b940689",
+      "source_number": "Plot 380",
+      "kind": "amenity",
+      "basis": "reserve fragment; non-plot pending boundary confirmation"
+    },
+    {
+      "key": "detection:L-414",
+      "map_feature_ref": "cecfb4d1-9780-4081-9248-d665909d0980",
+      "source_number": "Plot 436",
+      "kind": "amenity",
+      "basis": "reserve fragment; non-plot pending boundary confirmation"
+    },
+    {
+      "key": "detection:L-445",
+      "map_feature_ref": "e308eb3d-ab02-4291-888f-19f95dfce8e3",
+      "source_number": "Plot 469",
+      "kind": "amenity",
+      "basis": "reserve fragment; non-plot pending boundary confirmation"
+    },
+    {
+      "key": "detection:L-507",
+      "map_feature_ref": "f398becb-f55d-403a-ba13-ff18a8fd55e8",
+      "source_number": "Plot 531",
+      "kind": "amenity",
+      "basis": "reserve fragment; non-plot pending boundary confirmation"
+    },
+    {
+      "key": "detection:L-508",
+      "map_feature_ref": "aa36228d-704b-4d8b-a586-df5cd7d70f0f",
+      "source_number": "Plot 532",
+      "kind": "amenity",
+      "basis": "reserve fragment; non-plot pending boundary confirmation"
+    },
+    {
+      "key": "detection:L-579",
+      "map_feature_ref": "bea2d92a-e58f-4636-a74b-11f146a4db0b",
+      "source_number": "Plot 604",
+      "kind": "amenity",
+      "basis": "reserve fragment; non-plot pending boundary confirmation"
+    },
+    {
+      "key": "detection:L-666",
+      "map_feature_ref": "1e882177-4a61-40d9-9603-042936624c6a",
+      "source_number": "Plot 706",
+      "kind": "amenity",
+      "basis": "reserve fragment; non-plot pending boundary confirmation"
+    }
+  ],
+  "guarantees": {
+    "all_geometry_is_unchanged": true,
+    "all_other_outlines_are_unchanged": true,
+    "historical_snapshot_and_package_rows_are_not_updated": "older snapshot and package rows are retained; package data and digests are not rewritten",
+    "amenities_are_not_searchable_or_eligible_for_inquiry_or_application": true,
+    "older_premium_boulevard_and_creekview_lots_are_preserved": true
+  }
+}

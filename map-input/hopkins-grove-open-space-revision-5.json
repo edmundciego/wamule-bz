@@ -1,0 +1,68 @@
+{
+  "format": "wamule-map-package-revision-delta",
+  "dataset_id": "4d6d24f2-c31c-4854-b097-3b32e5c09d19",
+  "base_revision": 4,
+  "target_revision": 5,
+  "expected_outline_count": 775,
+  "source_image_sha256": "d82e5880371e8de7821650cf0d1c1e70e5dfac6091cca2db73a8de085f3241be",
+  "expected_stable_identity_matches": 775,
+  "changes": [
+    {
+      "key": "detection:L-084",
+      "map_feature_ref": "79f5cc6b-b563-4f76-9ad8-04e74f6676af",
+      "source_number": "Plot 095",
+      "kind": "amenity",
+      "basis": "green-hatched The Fork reserve; no verified printed number or linked inventory; neutral non-plot pending Ceiba boundary confirmation"
+    },
+    {
+      "key": "detection:L-085",
+      "map_feature_ref": "66b328f5-5af6-4e32-a8ff-ca4a3f30d0b4",
+      "source_number": "Plot 096",
+      "kind": "amenity",
+      "basis": "bright-green strip across the creek follows reserve hatching; no verified printed number or linked inventory; neutral non-plot pending Ceiba boundary confirmation"
+    },
+    {
+      "key": "detection:L-194",
+      "map_feature_ref": "e1b0cd83-48d7-4761-9240-6c6a3d4ab366",
+      "source_number": "Plot 212",
+      "kind": "amenity",
+      "basis": "inside the labeled creek reserve; no verified printed number or linked inventory; neutral non-plot pending Ceiba boundary confirmation"
+    },
+    {
+      "key": "detection:L-195",
+      "map_feature_ref": "bafb6246-bc4c-4221-bd29-eb01590f2a46",
+      "source_number": "Plot 213",
+      "kind": "amenity",
+      "basis": "inside the labeled creek reserve; no verified printed number or linked inventory; neutral non-plot pending Ceiba boundary confirmation"
+    },
+    {
+      "key": "detection:L-236",
+      "map_feature_ref": "f86fee4d-5117-4d34-91e8-5bd58bbd62d0",
+      "source_number": "Plot 256",
+      "kind": "amenity",
+      "basis": "creek-reserve fragment; no verified printed number or linked inventory; neutral non-plot pending Ceiba boundary confirmation"
+    },
+    {
+      "key": "detection:L-361",
+      "map_feature_ref": "a0871ee5-99b1-44f9-b0e3-8ce6439f26ed",
+      "source_number": "Plot 381",
+      "kind": "amenity",
+      "basis": "green-hatched creekside reserve; no verified printed number or linked inventory; neutral non-plot pending Ceiba boundary confirmation"
+    },
+    {
+      "key": "detection:L-667",
+      "map_feature_ref": "2e796665-f681-4fcc-8169-2c80515d12cb",
+      "source_number": "Plot 707",
+      "kind": "amenity",
+      "basis": "green-hatched creek and police-station reserve; no verified printed number or linked inventory; neutral non-plot pending Ceiba boundary confirmation"
+    }
+  ],
+  "guarantees": {
+    "all_geometry_is_unchanged": true,
+    "all_other_outlines_are_unchanged": true,
+    "older_snapshot_and_package_rows_remain_unchanged": true,
+    "amenities_are_not_priced_searchable_selectable_or_eligible_for_inquiry_or_application": true,
+    "existing_common_area_and_amenity_classifications_are_preserved": true,
+    "neighboring_creekview_and_premium_boulevard_plots_remain_eligible": true
+  }
+}

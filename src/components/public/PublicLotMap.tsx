@@ -56,6 +56,12 @@ export interface PublicLotParcel {
   sales_selectable?: boolean;
   /** Server-derived gate for availability and waitlist inquiries. */
   inquiry_eligible?: boolean;
+  /** Eligibility fields for stable demo map-feature identities. */
+  feature_kind?: string;
+  selection_eligible?: boolean;
+  /** Source-recorded plot area; calculated or unknown areas stay hidden. */
+  recorded_area_value?: number | null;
+  recorded_area_unit?: "m2" | "ft2" | "acres" | null;
   /** Generated public map reference; never a printed or canonical lot number. */
   demo_label?: string;
   /** Verified printed number for Hopkins map outlines, distinct from a lot ID. */
@@ -100,6 +106,11 @@ export interface MapPayload {
     source_printed_lot_number_candidate?: string | null;
     source_printed_lot_number_status?: string | null;
     source_tier_status?: string | null;
+    feature_kind?: string;
+    selection_eligible?: boolean;
+    inquiry_eligible?: boolean;
+    recorded_area_value?: number | null;
+    recorded_area_unit?: "m2" | "ft2" | "acres" | null;
   }>;
   parcels: PublicLotParcel[];
 }
@@ -215,10 +226,13 @@ const SEARCH_RESULT_LIMIT = 12;
 // this empty margin. Pricing is recreated as accessible HTML beside the map,
 // so cover only that PDF card while leaving source and parcel geometry intact.
 const HOPKINS_PRINTED_PRICE_CARD = {
-  x: 3.25,
-  yFraction: 0.57,
-  width: 21,
-  heightFraction: 0.405,
+  // Measured from the rounded printed card in the native 5700 × 4800 raster.
+  x: 3.5,
+  yFraction: 0.579,
+  width: 20.1,
+  heightFraction: 0.384,
+  rx: 2.3,
+  ryFraction: 0.013,
 } as const;
 
 type HopkinsTierKey = keyof typeof hopkinsTierSource.tiers;
@@ -239,6 +253,38 @@ function hostedDemoReference(parcel: PublicLotParcel): string {
 
 function hopkinsPlotLabel(parcel: PublicLotParcel): string {
   return parcel.verifiedPrintedNumber ? `Plot ${parcel.verifiedPrintedNumber}` : "Map plot";
+}
+
+function isMapFeaturePlotEligible(parcel: PublicLotParcel): boolean {
+  return parcel.feature_kind === "demo_plot" && parcel.selection_eligible !== false;
+}
+
+function isMapFeatureInquiryEligible(parcel: PublicLotParcel): boolean {
+  return isMapFeaturePlotEligible(parcel) && parcel.inquiry_eligible !== false;
+}
+
+function svgPolygonContainsPoint(polygon: SVGPolygonElement, point: { x: number; y: number }): boolean {
+  const vertices = polygon.points;
+  if (vertices.numberOfItems < 3) return false;
+  let inside = false;
+  for (let index = 0, previous = vertices.numberOfItems - 1; index < vertices.numberOfItems; previous = index++) {
+    const currentPoint = vertices.getItem(index);
+    const previousPoint = vertices.getItem(previous);
+    const crosses = (currentPoint.y > point.y) !== (previousPoint.y > point.y)
+      && point.x < ((previousPoint.x - currentPoint.x) * (point.y - currentPoint.y))
+        / (previousPoint.y - currentPoint.y) + currentPoint.x;
+    if (crosses) inside = !inside;
+  }
+  return inside;
+}
+
+function formatRecordedArea(parcel: PublicLotParcel): string | null {
+  const value = parcel.recorded_area_value;
+  const unit = parcel.recorded_area_unit;
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0 || !unit) return null;
+  const formatted = new Intl.NumberFormat("en-BZ", { maximumFractionDigits: 2 }).format(value);
+  const unitLabel = unit === "m2" ? "m²" : unit === "ft2" ? "ft²" : "acres";
+  return `${formatted} ${unitLabel}`;
 }
 
 function HopkinsPricingLegend({ defaultOpen = true }: { defaultOpen?: boolean }) {
@@ -682,7 +728,9 @@ export function PublicLotMap({
           && responsePayload.project?.slug === "hopkins-grove";
         const parcels: PublicLotParcel[] = responsePayload.map_experience_mode === "demo"
           ? (responsePayload.features ?? []).map((feature, index) => {
-            const sourceTierKey = hopkinsSourcePayload && typeof feature.source_tier_key === "string"
+            const featureKind = typeof feature.feature_kind === "string" ? feature.feature_kind : "unknown";
+            const plotEligible = featureKind === "demo_plot" && feature.selection_eligible !== false;
+            const sourceTierKey = hopkinsSourcePayload && plotEligible && typeof feature.source_tier_key === "string"
               ? feature.source_tier_key
               : null;
             const tier = hopkinsTier(sourceTierKey);
@@ -691,10 +739,13 @@ export function PublicLotMap({
               public_ref: null,
               map_feature_ref: feature.map_feature_ref,
               is_demo_feature: true,
+              feature_kind: featureKind,
+              selection_eligible: plotEligible,
+              inquiry_eligible: plotEligible && feature.inquiry_eligible !== false,
               demo_label: feature.demo_label,
               // A checked plan label does not create a canonical inventory lot.
               lot_number: "",
-              verifiedPrintedNumber: hopkinsSourcePayload ? publicHopkinsPrintedNumber(feature) : null,
+              verifiedPrintedNumber: hopkinsSourcePayload && plotEligible ? publicHopkinsPrintedNumber(feature) : null,
               source_tier_status: hopkinsSourcePayload && typeof feature.source_tier_status === "string"
                 ? feature.source_tier_status
                 : null,
@@ -702,6 +753,10 @@ export function PublicLotMap({
               price: tier?.price ?? 0,
               dimensions: null,
               area_sqm: null,
+              recorded_area_value: typeof feature.recorded_area_value === "number" ? feature.recorded_area_value : null,
+              recorded_area_unit: feature.recorded_area_unit === "m2" || feature.recorded_area_unit === "ft2" || feature.recorded_area_unit === "acres"
+                ? feature.recorded_area_unit
+                : null,
               map_polygon: Array.isArray(feature.map_polygon) ? feature.map_polygon : null,
               tier_key: tier ? sourceTierKey : null,
               tier_label: tier ? hopkinsTierLabel(tier) : null,
@@ -842,7 +897,6 @@ export function PublicLotMap({
   // At close zoom, the source plan supplies the numbers and measurements.
   const hopkinsSimplifiedPlan = isHopkinsStandalone && zoom < HOPKINS_PRINTED_PLAN_ZOOM;
   const showHopkinsPlotNumbers = hopkinsSimplifiedPlan && zoom >= HOPKINS_LABEL_ZOOM;
-  const hopkinsPhoneControls = isHopkinsStandalone && smallPhone;
 
   const correctionReviewTitle = correctionMapLayer?.title;
   const correctionReviewImageUrl = correctionMapLayer?.imageUrl;
@@ -897,6 +951,7 @@ export function PublicLotMap({
     if (!payload) return [];
     const needle = query.trim().toLowerCase();
     return payload.parcels.filter((parcel) => {
+      if (hostedDemoMap && !isMapFeaturePlotEligible(parcel)) return false;
       if (!reviewPending && !hostedDemoMap && filter === "available" && !(parcel.sales_selectable === true && parcel.status === "Available")) return false;
       if (!reviewPending && parcel.tier_key && disabledTiers.includes(parcel.tier_key)) return false;
       if (needle) {
@@ -920,6 +975,12 @@ export function PublicLotMap({
   const previewLayout = proofOfConcept && !correctionMapLayer;
   const normalizedQuery = query.trim();
   const searchResults = normalizedQuery ? visibleParcels.slice(0, SEARCH_RESULT_LIMIT) : [];
+  const openSpaceParcels = isHopkinsStandalone && hostedDemoMap
+    ? (payload?.parcels ?? []).filter((parcel) => parcel.feature_kind === "common_area")
+    : [];
+  const nonInteractiveMapAreas = isHopkinsStandalone && isHopkinsHostedMap
+    ? (payload?.parcels ?? []).filter((parcel) => parcel.feature_kind === "amenity")
+    : [];
   const mapParcels = visibleParcels.filter((parcel) => Array.isArray(parcel.map_polygon) && parcel.map_polygon.length >= 3);
   const totalMappedParcels = payload?.parcels.filter((parcel) => Array.isArray(parcel.map_polygon) && parcel.map_polygon.length >= 3).length ?? 0;
   const totalUnmappedParcels = (payload?.parcels.length ?? 0) - totalMappedParcels;
@@ -946,13 +1007,15 @@ export function PublicLotMap({
     if (!payload) return;
     const stableTarget = (initialFeatureRef ?? "").trim().toLowerCase();
     const hit = stableTarget
-      ? payload.parcels.find((parcel) => parcel.map_feature_ref?.toLowerCase() === stableTarget)
+      ? payload.parcels.find((parcel) => parcel.map_feature_ref?.toLowerCase() === stableTarget
+        && (!hostedDemoMap || isMapFeaturePlotEligible(parcel)))
       : null;
     const target = (initialLotNumber ?? "").trim().toLowerCase();
-    const labelHit = !hit && target ? payload.parcels.find((parcel) => parcel.lot_number.toLowerCase() === target
+    const labelHit = !hit && target ? payload.parcels.find((parcel) => (!hostedDemoMap || isMapFeaturePlotEligible(parcel))
+      && (parcel.lot_number.toLowerCase() === target
       || (parcel.demo_label ?? "").toLowerCase() === target
       || parcel.verifiedPrintedNumber === target
-      || (localPreviewMode && demoPlotLabel(parcel).toLowerCase() === target)) : null;
+      || (localPreviewMode && demoPlotLabel(parcel).toLowerCase() === target))) : null;
     const selection = hit ?? labelHit;
     if (selection) {
       setInternalSelectedKey(selection.local_key);
@@ -960,7 +1023,7 @@ export function PublicLotMap({
       onSelectLot?.(selection);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [payload, previewLayout, imageAspect, initialLotNumber, initialFeatureRef, correctionMapLayer?.selectedKey, localPreviewMode]);
+  }, [payload, previewLayout, imageAspect, initialLotNumber, initialFeatureRef, correctionMapLayer?.selectedKey, localPreviewMode, hostedDemoMap]);
 
   // Probe the masterplan's intrinsic aspect so the viewBox matches it.
   // (The image itself lives *inside* the SVG below, so zoom/pan move the
@@ -999,7 +1062,8 @@ export function PublicLotMap({
   const tenantScope = `lotmap-t-${tenantSlug.toLowerCase().replace(/[^a-z0-9-]/g, "")}`;
   // Selection-locked detail card: hover NEVER drives this. Hover only
   // affects polygon styling; the card follows the locked selection.
-  const focusLot = payload?.parcels.find((parcel) => parcel.local_key === highlighted[0]) ?? null;
+  const focusLot = payload?.parcels.find((parcel) => parcel.local_key === highlighted[0]
+    && (!hostedDemoMap || isMapFeaturePlotEligible(parcel))) ?? null;
   const focusLotKey = focusLot?.local_key ?? null;
   const focusDemoLabel = focusLot
     ? isHopkinsHostedMap ? hopkinsPlotLabel(focusLot) : hostedDemoReference(focusLot)
@@ -1237,7 +1301,42 @@ export function PublicLotMap({
     setPan(clampPan(b.x + b.w / 2 - 100 / next / 2, b.y + b.h / 2 - viewBoxH / next / 2, next));
   }
 
+  function pointIsInNoninteractiveMapArea(clientX: number, clientY: number): boolean {
+    if (!isHopkinsHostedMap) return false;
+    const svg = svgRef.current;
+    const rect = svg?.getBoundingClientRect();
+    if (!rect?.width || !rect.height) return false;
+    const mapPoint = clientPointToMapCoordinate(
+      clientX,
+      clientY,
+      rect,
+      mapViewportBounds(panRef.current, zoomRef.current, 100, viewBoxHRef.current, cardPadRef.current),
+    );
+    if (!mapPoint) return false;
+    // Open-space overlays have no plot hit target of their own. They still
+    // need to shield any overlapping neighbor hit padding from converting an
+    // open-space tap into a plot selection.
+    const areas = svg?.querySelectorAll<SVGPolygonElement>(
+      "polygon[data-noninteractive-map-area], polygon[data-open-space-feature]",
+    );
+    return Array.from(areas ?? []).some((area) => typeof DOMPoint !== "undefined" && typeof area.isPointInFill === "function"
+      ? area.isPointInFill(new DOMPoint(mapPoint.x, mapPoint.y))
+      : svgPolygonContainsPoint(area, mapPoint));
+  }
+
   function lotKeyAtPoint(clientX: number, clientY: number): number | null {
+    if (pointIsInNoninteractiveMapArea(clientX, clientY)) return null;
+    const svg = svgRef.current;
+    const rect = svg?.getBoundingClientRect();
+    let mapPoint: { x: number; y: number } | null = null;
+    if (rect?.width && rect.height) {
+      mapPoint = clientPointToMapCoordinate(
+        clientX,
+        clientY,
+        rect,
+        mapViewportBounds(panRef.current, zoomRef.current, 100, viewBoxHRef.current, cardPadRef.current),
+      );
+    }
     // All hit polygons under the point (hit padding overlaps neighbours):
     // prefer the smallest lot, breaking equal-area ties by nearest centroid
     // to the tap. Paint order alone can't do this — ties keep data order —
@@ -1252,17 +1351,6 @@ export function PublicLotMap({
     }
     if (ids.length === 0) return null;
     if (ids.length === 1) return ids[0];
-    const svg = svgRef.current;
-    const rect = svg?.getBoundingClientRect();
-    let mapPoint: { x: number; y: number } | null = null;
-    if (rect?.width && rect.height) {
-      mapPoint = clientPointToMapCoordinate(
-        clientX,
-        clientY,
-        rect,
-        mapViewportBounds(panRef.current, zoomRef.current, 100, viewBoxHRef.current, cardPadRef.current),
-      );
-    }
     // Finger-sized hit strokes overlap at adjoining plots. Prefer the source
     // polygon that contains the tap before falling back to proximity.
     const containingIds = isHopkinsStandalone && mapPoint && typeof DOMPoint !== "undefined" ? ids.filter((id) => {
@@ -1500,8 +1588,9 @@ export function PublicLotMap({
     // Tap/click with no drag: decide at pointerup. Prefer the lot under the
     // release point (finger slop), fall back to the down-target lot, else an
     // empty release clears the unlocked selection. No click events involved.
-    const upLot = lotKeyAtPoint(event.clientX, event.clientY);
-    const target = upLot ?? g.downLotKey;
+    const overNoninteractiveMapArea = pointIsInNoninteractiveMapArea(event.clientX, event.clientY);
+    const upLot = overNoninteractiveMapArea ? null : lotKeyAtPoint(event.clientX, event.clientY);
+    const target = overNoninteractiveMapArea ? null : upLot ?? g.downLotKey;
     if (target != null) {
       selectLotByKey(target);
     } else if (!pickModeRef.current) {
@@ -1578,6 +1667,7 @@ export function PublicLotMap({
   }, [zoom, pan, viewBoxH]);
 
   function handleParcelClick(parcel: PublicLotParcel) {
+    if (hostedDemoMap && !isMapFeaturePlotEligible(parcel)) return;
     // Selection only opens the detail card. The inquiry modal opens solely
     // from the card's Inquire button — never as a side effect of selection,
     // so tapping a lot can never be swallowed by a modal.
@@ -1642,17 +1732,17 @@ export function PublicLotMap({
     onClearSelection?.();
   }
 
-  function renderMapControls(placement: "floating" | "phone") {
-    const phone = placement === "phone";
+  function renderMapControls(placement: "floating" | "toolbar") {
+    const toolbar = placement === "toolbar";
     return (
       <div
-        className={phone
-          ? "hopkins-map-phone-controls flex items-center justify-center gap-1 border-t border-border bg-card px-2 py-1"
+        className={toolbar
+          ? "hopkins-map-toolbar flex items-center justify-center gap-1 border-t border-border bg-card px-2 py-1"
           : cn("map-zoom-controls absolute bottom-3 right-3 z-10 flex flex-col gap-1", focusLot && !previewLayout ? "bottom-48 sm:bottom-3" : "bottom-3", correctionMapLayer && focusLot && !previewLayout && "bottom-3")}
-        style={!phone && focusLot && narrow && cardHpx > 0 && !previewLayout
+        style={!toolbar && focusLot && narrow && cardHpx > 0 && !previewLayout
           ? correctionMapLayer ? undefined : { bottom: cardHpx + 24 }
           : undefined}
-        data-testid={phone ? "hopkins-map-phone-controls" : "map-zoom-controls"}
+        data-testid={toolbar ? "hopkins-map-toolbar" : "map-zoom-controls"}
       >
         <button
           ref={toggleRef}
@@ -1660,14 +1750,20 @@ export function PublicLotMap({
           aria-label={expanded ? "Exit fullscreen" : "Enter fullscreen"}
           aria-pressed={expanded}
           onClick={() => (expanded ? exitFullscreen() : enterFullscreen())}
-          className={cn("focus-ring h-11 rounded-md border border-border bg-card text-sm font-semibold shadow", phone ? "min-w-16 px-2" : "w-11")}
+          className="focus-ring grid h-11 w-11 place-items-center rounded-md border border-border bg-card text-sm font-semibold shadow"
         >
-          {expanded ? "Close" : "Expand"}
+          <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            {expanded ? (
+              <path d="M8 3v5H3m13-5v5h5M3 16h5v5m13-5h-5v5" />
+            ) : (
+              <path d="M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6" />
+            )}
+          </svg>
         </button>
         <button type="button" aria-label="Zoom in" disabled={zoom >= MAX_ZOOM} onClick={() => zoomBy(0.5)}
-          className="focus-ring h-11 w-11 rounded-md border border-border bg-card text-sm font-bold shadow disabled:cursor-not-allowed disabled:opacity-50">+</button>
+          className="focus-ring h-11 w-11 rounded-md border border-border bg-card text-sm font-bold shadow disabled:cursor-not-allowed disabled:bg-card disabled:text-muted-foreground disabled:opacity-100">+</button>
         <button type="button" aria-label="Zoom out" disabled={zoom <= minimumZoom} onClick={() => zoomBy(-0.5)}
-          className="focus-ring h-11 w-11 rounded-md border border-border bg-card text-sm font-bold shadow disabled:cursor-not-allowed disabled:opacity-50">−</button>
+          className="focus-ring h-11 w-11 rounded-md border border-border bg-card text-sm font-bold shadow disabled:cursor-not-allowed disabled:bg-card disabled:text-muted-foreground disabled:opacity-100">−</button>
         <button type="button" aria-label="Reset zoom" onClick={resetZoom}
           className="focus-ring h-11 w-11 rounded-md border border-border bg-card text-sm font-bold shadow">⟲</button>
       </div>
@@ -2084,6 +2180,7 @@ export function PublicLotMap({
         ) : null}
         {!loading && !error && payload ? (
           <>
+            <div className={isHopkinsStandalone ? "hopkins-map-canvas" : "contents"}>
             {visibleParcels.length === 0 ? (
               <div className="absolute inset-0 z-10 grid place-items-center p-6 text-center" role="status" aria-live="polite">
                 <div className="max-w-sm rounded-md border bg-card/95 p-5 shadow-sm">
@@ -2115,7 +2212,7 @@ export function PublicLotMap({
               ref={svgRef}
               viewBox={viewBox}
               preserveAspectRatio="xMidYMid meet"
-              className={cn("absolute inset-0 h-full w-full", zoom > MIN_ZOOM && "touch-none", hopkinsPhoneControls && "hopkins-map-phone-canvas")}
+              className={cn("absolute inset-0 h-full w-full", zoom > MIN_ZOOM && "touch-none")}
               style={{ cursor: correctionMapLayer?.splitTrace?.drawingEnabled ? "crosshair" : "grab" }}
               role="group"
               aria-label={correctionMapLayer ? "Interactive correction map" : "Interactive lot map"}
@@ -2147,8 +2244,92 @@ export function PublicLotMap({
                   y={viewBoxH * HOPKINS_PRINTED_PRICE_CARD.yFraction}
                   width={HOPKINS_PRINTED_PRICE_CARD.width}
                   height={viewBoxH * HOPKINS_PRINTED_PRICE_CARD.heightFraction}
+                  rx={HOPKINS_PRINTED_PRICE_CARD.rx}
+                  ry={viewBoxH * HOPKINS_PRINTED_PRICE_CARD.ryFraction}
                   fill="hsl(var(--muted))"
                 />
+              ) : null}
+              {nonInteractiveMapAreas.length > 0 ? (
+                <g data-testid="hopkins-noninteractive-map-areas" aria-label="Unpriced, non-selectable map areas" pointerEvents="none">
+                  {nonInteractiveMapAreas.map((parcel) => {
+                    const polygon = Array.isArray(parcel.map_polygon) ? parcel.map_polygon : [];
+                    if (polygon.length < 3) return null;
+                    return (
+                      <MapPolygon
+                        key={`noninteractive-area-${parcel.map_feature_ref}`}
+                        data-noninteractive-map-area={parcel.map_feature_ref}
+                        coordinates={polygon}
+                        coordinateScale={{ y: yScale }}
+                        fill="#e4e0d8"
+                        fillOpacity={hopkinsSimplifiedPlan ? 0.64 : 0.28}
+                        stroke="#7b756b"
+                        strokeWidth={1.1}
+                        strokeDasharray="4 3"
+                        strokeLinejoin="round"
+                        vectorEffect="non-scaling-stroke"
+                      >
+                        <title>Map area · not priced or available for plot selection</title>
+                      </MapPolygon>
+                    );
+                  })}
+                </g>
+              ) : null}
+              {openSpaceParcels.length > 0 ? (
+                <g data-testid="hopkins-open-space-overlays" aria-label="Park and open-space outlines" pointerEvents="none">
+                  {openSpaceParcels.map((parcel) => {
+                    const polygon = Array.isArray(parcel.map_polygon) ? parcel.map_polygon : [];
+                    if (polygon.length < 3) return null;
+                    return (
+                      <MapPolygon
+                        key={`open-space-${parcel.map_feature_ref}`}
+                        data-open-space-feature={parcel.map_feature_ref}
+                        coordinates={polygon}
+                        coordinateScale={{ y: yScale }}
+                        fill="#d6d3cd"
+                        fillOpacity={hopkinsSimplifiedPlan ? 0.84 : 0.52}
+                        stroke="#6b6b66"
+                        strokeWidth={1.15}
+                        strokeLinejoin="round"
+                        vectorEffect="non-scaling-stroke"
+                      >
+                        <title>Park / Open space · not a plot and not available for inquiry</title>
+                      </MapPolygon>
+                    );
+                  })}
+                  {openSpaceParcels.map((parcel) => {
+                    const polygon = Array.isArray(parcel.map_polygon) ? parcel.map_polygon : [];
+                    if (polygon.length < 3) return null;
+                    const xs = polygon.map((point) => point.x);
+                    const ys = polygon.map((point) => point.y * yScale);
+                    const label = "Park / Open space";
+                    const svgWidth = svgRef.current?.clientWidth || 800;
+                    const svgHeight = svgRef.current?.clientHeight || 600;
+                    const pxPerUnit = Math.min(svgWidth / (100 / zoom), svgHeight / (viewBoxH / zoom));
+                    const fontSize = fitStandardMapLabelFontSize({
+                      width: Math.max(...xs) - Math.min(...xs),
+                      height: Math.max(...ys) - Math.min(...ys),
+                    }, label, pxPerUnit);
+                    if (!fontSize) return null;
+                    return (
+                      <text
+                        key={`open-space-label-${parcel.map_feature_ref}`}
+                        data-open-space-label={parcel.map_feature_ref}
+                        x={(Math.max(...xs) + Math.min(...xs)) / 2}
+                        y={(Math.max(...ys) + Math.min(...ys)) / 2}
+                        textAnchor="middle"
+                        dominantBaseline="central"
+                        fontSize={fontSize}
+                        fontWeight={700}
+                        fill="#343b39"
+                        stroke="#ffffff"
+                        strokeWidth={fontSize * 0.18}
+                        paintOrder="stroke"
+                      >
+                        {label}
+                      </text>
+                    );
+                  })}
+                </g>
               ) : null}
               {/* Source tier outlines sit above the full-color plan; selection
                   adds a neutral double outline and never replaces a tier fill. */}
@@ -2485,8 +2666,8 @@ export function PublicLotMap({
                 </g>
               ) : null}
             </svg>
-            {hopkinsPhoneControls ? renderMapControls("phone") : null}
-            {hopkinsPhoneControls ? null : renderMapControls("floating")}
+            </div>
+            {isHopkinsStandalone ? renderMapControls("toolbar") : renderMapControls("floating")}
             {expanded ? (
               <button
                 ref={closeRef}
@@ -2642,8 +2823,14 @@ export function PublicLotMap({
                         {focusReferencePrice.categoryKey ? focusReferencePrice.categoryLabel : "To be confirmed"}
                       </dd>
                     </div>
+                    {isHopkinsStandalone && formatRecordedArea(focusLot) ? (
+                      <div>
+                        <dt className="text-muted-foreground">Recorded area</dt>
+                        <dd className="mt-0.5 font-semibold text-foreground">{formatRecordedArea(focusLot)}</dd>
+                      </div>
+                    ) : null}
                     {showPrices ? <div>
-                      <dt className="text-muted-foreground">Reference price · not saleable inventory pricing</dt>
+                      <dt className="text-muted-foreground">{isHopkinsStandalone ? "Reference price from the Hopkins Grove plan." : "Reference price · not saleable inventory pricing"}</dt>
                       <dd className="mt-0.5 font-semibold tabular-nums text-primary">
                         {[focusReferencePrice.display, hopkinsPriceUnit(focusReferencePrice.basis)].filter(Boolean).join(" ")}
                       </dd>
@@ -2655,25 +2842,25 @@ export function PublicLotMap({
                 <button type="button" aria-label={`Zoom to ${focusDemoLabel}`} disabled={!Array.isArray(focusLot.map_polygon) || focusLot.map_polygon.length < 3}
                   onClick={() => zoomToParcel(focusLot)}
                   className="focus-ring min-h-11 w-full rounded-md border border-border px-4 py-2 text-sm font-semibold text-primary hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50">Zoom to plot</button>
-                {onToggleMapFeature && focusLot.map_feature_ref ? (
+                {onToggleMapFeature && focusLot.map_feature_ref && isMapFeaturePlotEligible(focusLot) ? (
                   <button type="button" onClick={() => onToggleMapFeature(focusLot)}
                     aria-pressed={selectedMapFeatureRefs?.includes(focusLot.map_feature_ref) ?? false}
                     className="focus-ring min-h-11 w-full rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary-hover">
                     {selectedMapFeatureRefs?.includes(focusLot.map_feature_ref) ? "Remove outline from application" : "Add outline to application"}
                   </button>
                 ) : null}
-                {enableInquiry && focusLot.map_feature_ref ? (
+                {enableInquiry && focusLot.map_feature_ref && isMapFeatureInquiryEligible(focusLot) ? (
                   <button type="button" aria-label={isHopkinsStandalone ? focusLot.verifiedPrintedNumber ? `Ask about Plot ${focusLot.verifiedPrintedNumber}` : "Ask about this plot" : undefined}
                     onClick={() => { setInquiryWaitlist(false); setInquiryLot(focusLot); }}
                     className="focus-ring min-h-11 w-full rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary-hover">
                     {isHopkinsStandalone ? focusLot.verifiedPrintedNumber ? `Ask about Plot ${focusLot.verifiedPrintedNumber}` : "Ask about this plot" : "Get more info about this plot"}
                   </button>
                 ) : null}
-                {onApplyWithPlot && focusLot.map_feature_ref ? (
+                {onApplyWithPlot && focusLot.map_feature_ref && isMapFeaturePlotEligible(focusLot) ? (
                   <button type="button" onClick={() => onApplyWithPlot(focusLot)}
                     className="focus-ring min-h-11 w-full rounded-md border border-primary px-4 py-2 text-sm font-semibold text-primary hover:bg-muted">Apply with this plot</button>
                 ) : null}
-                {isHopkinsHostedMap ? (
+                {isHopkinsHostedMap && !isHopkinsStandalone ? (
                   <p className="text-xs leading-4 text-muted-foreground">
                     Printed plan numbers are shown only where the source outline can be matched clearly. Generated map references remain separate, and neither implies sale eligibility.
                   </p>

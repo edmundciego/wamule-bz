@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { cleanupEdgeHandler, createPublicIntakeFixture, installEdgeHandler } from "./helpers/public-intake-fixture.mjs";
 import { FIXTURE_IDS } from "./helpers/public-intake-fixture.mjs";
 
@@ -13,8 +14,14 @@ function payload(overrides = {}) {
 }
 
 async function submit(s, data = payload()) {
+  const body = Object.prototype.hasOwnProperty.call(data, "turnstile_token")
+    ? data
+    : { ...data, turnstile_token: "synthetic-valid-turnstile-token" };
+  const hostname = typeof data.hostname === "string" && data.hostname.trim() ? data.hostname.trim() : "example.test";
+  const origin = new URL(`https://${hostname}`).origin;
+  s.challengeHostname = new URL(origin).hostname;
   const response = await s.handler(new Request("https://edge.invalid/submit-public-inquiry", {
-    method: "POST", headers: { "content-type": "application/json", origin: "https://example.test" }, body: JSON.stringify(data),
+    method: "POST", headers: { "content-type": "application/json", origin }, body: JSON.stringify(body),
   }));
   return { status: response.status, body: await response.json() };
 }
@@ -29,10 +36,17 @@ function legacyApplicationPagePayload(overrides = {}) {
 }
 
 async function submitLegacy(s, data = legacyApplicationPagePayload()) {
+  s.challengeHostname = "wamuledevelopment.com";
+  const legacyFields = ["name", "email", "phone", "interests", "specific_lot_id", "message", "page_url"];
+  const isLegacyShape = Object.keys(data).length === legacyFields.length
+    && legacyFields.every((field) => Object.prototype.hasOwnProperty.call(data, field));
+  const body = isLegacyShape || Object.prototype.hasOwnProperty.call(data, "turnstile_token")
+    ? data
+    : { ...data, turnstile_token: "synthetic-valid-turnstile-token" };
   const response = await s.handler(new Request("https://edge.invalid/submit-public-inquiry", {
     method: "POST",
     headers: { "content-type": "application/json", origin: "https://wamuledevelopment.com" },
-    body: JSON.stringify(data),
+    body: JSON.stringify(body),
   }));
   return { status: response.status, body: await response.json() };
 }
@@ -318,12 +332,148 @@ test("path and verified custom-domain inquiries save with confirmation suppresse
   assert.equal(s.calls.find((call) => call.name === "create_scoped_public_inquiry").args.p_phase_id, FIXTURE_IDS.phase);
 });
 
+test("only demo_plot outlines can resolve to a public inquiry", async (t) => {
+  t.after(cleanupEdgeHandler);
+  const commonArea = createPublicIntakeFixture();
+  await installEdgeHandler(commonArea, "../../supabase/functions/submit-public-inquiry/index.ts");
+  const rejected = await submit(commonArea, payload({
+    specific_lot_ref: undefined,
+    specific_map_feature_ref: FIXTURE_IDS.commonAreaFeature,
+    interests: ["Map outline question"],
+  }));
+
+  assert.equal(rejected.status, 400);
+  assert.match(rejected.body.error, /not available for plot inquiries/i);
+  assert.equal(commonArea.calls.filter((call) => call.name === "create_scoped_public_inquiry").length, 0);
+  assert.equal(commonArea.db.leads.length, 0);
+  assert.equal(commonArea.writes.length, 0);
+  const amenity = await submit(commonArea, payload({
+    specific_lot_ref: undefined,
+    specific_map_feature_ref: FIXTURE_IDS.amenityFeature,
+    interests: ["Map outline question"],
+  }));
+  assert.equal(amenity.status, 400);
+  assert.match(amenity.body.error, /not available for plot inquiries/i);
+  assert.equal(commonArea.db.leads.length, 0);
+  cleanupEdgeHandler();
+
+  const plot = createPublicIntakeFixture();
+  await installEdgeHandler(plot, "../../supabase/functions/submit-public-inquiry/index.ts");
+  const accepted = await submit(plot, payload({
+    specific_lot_ref: undefined,
+    specific_map_feature_ref: FIXTURE_IDS.feature,
+    interests: ["A specific lot"],
+  }));
+  assert.equal(accepted.status, 200);
+  assert.equal(plot.calls.find((call) => call.name === "create_scoped_public_inquiry").args.p_map_feature_id, FIXTURE_IDS.feature);
+  assert.equal(plot.db.leads.length, 1);
+});
+
+test("v27 verifies Turnstile before touching inquiry data", async (t) => {
+  t.after(cleanupEdgeHandler);
+
+  const missingToken = createPublicIntakeFixture();
+  await installEdgeHandler(missingToken, "../../supabase/functions/submit-public-inquiry/index.ts");
+  const tokenResult = await submit(missingToken, payload({ turnstile_token: "" }));
+  assert.equal(tokenResult.status, 403);
+  assert.equal(missingToken.challengeVerifications.length, 0);
+  assert.equal(missingToken.queries.length, 0);
+  assert.equal(missingToken.calls.length, 0);
+  cleanupEdgeHandler();
+
+  const wrongChallenge = createPublicIntakeFixture({
+    challengeResponse: { success: true, hostname: "attacker.test", action: "public_inquiry" },
+  });
+  await installEdgeHandler(wrongChallenge, "../../supabase/functions/submit-public-inquiry/index.ts");
+  const hostResult = await submit(wrongChallenge);
+  assert.equal(hostResult.status, 403);
+  assert.equal(wrongChallenge.challengeVerifications.length, 1);
+  assert.equal(wrongChallenge.queries.length, 0);
+  assert.equal(wrongChallenge.calls.length, 0);
+  cleanupEdgeHandler();
+
+  const unavailable = createPublicIntakeFixture();
+  delete unavailable.env.TURNSTILE_SECRET_KEY;
+  await installEdgeHandler(unavailable, "../../supabase/functions/submit-public-inquiry/index.ts");
+  const unavailableResult = await submit(unavailable);
+  assert.equal(unavailableResult.status, 503);
+  assert.equal(unavailable.challengeVerifications.length, 0);
+  assert.equal(unavailable.queries.length, 0);
+  assert.equal(unavailable.calls.length, 0);
+});
+
+test("a public lot locator cannot resolve inventory attached only to an amenity", async (t) => {
+  t.after(cleanupEdgeHandler);
+  const s = createPublicIntakeFixture({ nonPlotLinkedLot: true });
+  await installEdgeHandler(s, "../../supabase/functions/submit-public-inquiry/index.ts");
+
+  const result = await submit(s, payload({
+    specific_lot_ref: "plr2:project:initial:44",
+    interests: ["A specific lot"],
+  }));
+
+  assert.equal(result.status, 200);
+  assert.equal(s.calls.find((call) => call.name === "create_scoped_public_inquiry").args.p_parcel_id, null);
+  assert.equal(s.db.leads.length, 1);
+  assert.equal(s.db.leads[0].parcel_id, null);
+  assert.match(s.db.leads[0].notes, /Unverified buyer-supplied lot reference: plr2:project:initial:44/);
+  assert.equal(s.db.follow_up_tasks.length, 1);
+});
+
+test("v27 confirmation quota and recipient-scoped staging test-send guards are preserved", async (t) => {
+  t.after(cleanupEdgeHandler);
+  const recipientHash = createHash("sha256").update("buyer@example.test").digest("hex");
+  const stagingFixture = (options = {}) => {
+    const s = createPublicIntakeFixture(options);
+    s.env.SUPABASE_URL = "https://kvocwmrcuhiaezlcgzjf.supabase.co";
+    s.env.RESEND_API_KEY = "synthetic-local-fixture-key";
+    s.env.EMAIL_FROM_ADDRESS = "test@staging.invalid";
+    s.env.STAGING_PUBLIC_INQUIRY_TEST_RECIPIENT_HASH = recipientHash;
+    s.env.STAGING_PUBLIC_INQUIRY_RECIPIENT_HASHES = recipientHash;
+    return s;
+  };
+
+  const approved = stagingFixture();
+  approved.env.STAGING_PUBLIC_INQUIRY_TEST_SEND_ENABLED = "true";
+  await installEdgeHandler(approved, "../../supabase/functions/submit-public-inquiry/index.ts");
+  const sent = await submit(approved, payload({
+    specific_lot_ref: undefined,
+    interests: ["General project interest"],
+  }));
+  assert.equal(sent.status, 200);
+  assert.equal(sent.body.emailSent, true);
+  assert.equal(approved.sends.length, 1);
+  assert.deepEqual(approved.events.filter((event) => event === "reserve_inquiry_confirmation_quota").length, 1);
+  assert.ok(approved.events.indexOf("reserve_inquiry_confirmation_quota") < approved.events.indexOf("resend-email"));
+  assert.equal(approved.calls.find((call) => call.name === "reserve_inquiry_confirmation_quota").args.p_project_id, FIXTURE_IDS.project);
+  cleanupEdgeHandler();
+
+  const disabled = stagingFixture();
+  disabled.env.STAGING_PUBLIC_INQUIRY_TEST_SEND_ENABLED = "false";
+  await installEdgeHandler(disabled, "../../supabase/functions/submit-public-inquiry/index.ts");
+  const suppressed = await submit(disabled, payload({ specific_lot_ref: undefined, interests: ["General project interest"] }));
+  assert.equal(suppressed.status, 200);
+  assert.equal(suppressed.body.emailSuppressed, true);
+  assert.equal(disabled.sends.length, 0);
+  assert.equal(disabled.calls.some((call) => call.name === "reserve_inquiry_confirmation_quota"), false);
+  cleanupEdgeHandler();
+
+  const quotaDenied = stagingFixture({ quotaReserved: false });
+  quotaDenied.env.SUPPRESS_OUTBOUND_EMAILS = "false";
+  await installEdgeHandler(quotaDenied, "../../supabase/functions/submit-public-inquiry/index.ts");
+  const quotaResult = await submit(quotaDenied, payload({ specific_lot_ref: undefined, interests: ["General project interest"] }));
+  assert.equal(quotaResult.status, 200);
+  assert.equal(quotaResult.body.emailSuppressed, true);
+  assert.equal(quotaDenied.calls.some((call) => call.name === "reserve_inquiry_confirmation_quota"), true);
+  assert.equal(quotaDenied.sends.length, 0);
+});
+
 test("mixed selectors, conflicting hosts, inactive phases, unpublished scopes, and foreign outlines write nothing", async (t) => {
   t.after(cleanupEdgeHandler);
   const cases = [
     { options: {}, body: payload({ tenant: "other", hostname: "example.test" }) },
     { options: {}, body: payload({ phase: "second", hostname: "example.test" }) },
-    { options: {}, body: payload({ phase: "inactive", hostname: "" }) },
+    { options: {}, body: payload({ phase: "inactive" }) },
     { options: { unpublished: true }, body: payload({ specific_lot_ref: undefined, specific_map_feature_ref: FIXTURE_IDS.feature }) },
     { options: {}, body: payload({ specific_lot_ref: undefined, specific_map_feature_ref: FIXTURE_IDS.otherFeature }) },
     { options: { inactiveOutline: true }, body: payload({ specific_lot_ref: undefined, specific_map_feature_ref: FIXTURE_IDS.feature }) },

@@ -57,6 +57,7 @@ export function usePublicApplicationPlots(hostname: string, scope: PublicExperie
       const outlines = body.map_experience_mode === "demo"
         ? (body.features ?? []).flatMap((feature): PublicOutlineOption[] => {
           if (typeof feature.map_feature_ref !== "string" || typeof feature.demo_label !== "string") return [];
+          if (feature.feature_kind !== "demo_plot" || feature.selection_eligible !== true || feature.inquiry_eligible !== true) return [];
           const printedNumber = hopkinsReferenceMap ? publicHopkinsPrintedNumber(feature) : null;
           return [{
             ref: feature.map_feature_ref,

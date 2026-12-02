@@ -313,6 +313,27 @@
   }
 }
 
+.hopkins-map-stage {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.hopkins-map-canvas {
+  position: relative;
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.hopkins-map-toolbar {
+  position: relative;
+  z-index: 20;
+  flex: 0 0 3.25rem;
+  height: 3.25rem;
+}
+
 @media (max-width: 480px) {
   .hopkins-standalone-shell {
     height: auto !important;
@@ -328,32 +349,31 @@
   }
 
   .hopkins-map-layout {
-    grid-template-rows: calc(60.5dvh + 3.25rem) auto !important;
+    grid-template-rows: auto auto !important;
     flex: 0 0 auto;
     min-height: 0;
     overflow: visible;
   }
 
   .hopkins-map-stage {
-    height: calc(60.5dvh + 3.25rem);
-    min-height: calc(60.5dvh + 3.25rem);
+    height: auto !important;
+    min-height: 0;
     flex: 0 0 auto;
     width: 100%;
     overflow: hidden;
   }
 
-  .hopkins-map-phone-canvas {
-    inset: 0 0 3.25rem !important;
-    height: calc(100% - 3.25rem) !important;
+  .hopkins-map-canvas {
+    flex: 0 0 auto;
+    height: auto;
+    aspect-ratio: 5700 / 4800;
   }
 
-  .hopkins-map-phone-controls {
-    position: absolute;
+  .hopkins-map-toolbar {
+    position: relative;
     z-index: 20;
-    right: 0;
-    bottom: 0;
-    left: 0;
     height: 3.25rem;
+    flex-basis: 3.25rem;
     padding-bottom: env(safe-area-inset-bottom);
   }
 

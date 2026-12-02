@@ -61,6 +61,34 @@ test("project applications accept shared paths and verified custom domains", asy
   assert.equal(s.db.applications.length, 1);
 });
 
+test("project applications accept demo_plot preferences and reject common_area and amenity preferences", async (t) => {
+  t.after(cleanupEdgeHandler);
+  const s = createPublicIntakeFixture({ applicationType: "project_application" });
+  await installEdgeHandler(s, "../../supabase/functions/submit-hopkins-project-application/index.ts");
+
+  const commonArea = await submit(s, "submit-hopkins-project-application", projectPayload({
+    preferred_map_feature_refs: [FIXTURE_IDS.commonAreaFeature],
+  }));
+  assert.equal(commonArea.status, 400);
+  assert.match(commonArea.body.error, /not part of the current Hopkins public map/i);
+  const reserveArea = await submit(s, "submit-hopkins-project-application", projectPayload({
+    preferred_map_feature_refs: [FIXTURE_IDS.amenityFeature],
+  }));
+  assert.equal(reserveArea.status, 400);
+  assert.match(reserveArea.body.error, /not part of the current Hopkins public map/i);
+  assert.equal(s.db.applications.length, 0);
+  assert.equal(s.writes.length, 0);
+  cleanupEdgeHandler();
+
+  const plotFixture = createPublicIntakeFixture({ applicationType: "project_application" });
+  await installEdgeHandler(plotFixture, "../../supabase/functions/submit-hopkins-project-application/index.ts");
+  const plot = await submit(plotFixture, "submit-hopkins-project-application", projectPayload({
+    preferred_map_feature_refs: [FIXTURE_IDS.feature],
+  }));
+  assert.equal(plot.status, 201);
+  assert.deepEqual(plotFixture.db.applications[0].preferred_map_feature_refs, [FIXTURE_IDS.feature]);
+});
+
 test("concurrent project applications with one reference create one application", async (t) => {
   t.after(cleanupEdgeHandler);
   const s = createPublicIntakeFixture({ applicationType: "project_application" });

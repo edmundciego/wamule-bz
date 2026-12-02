@@ -14,6 +14,8 @@ export const FIXTURE_IDS = Object.freeze({
   feature: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
   secondFeature: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
   otherFeature: "ffffffff-ffff-4fff-8fff-ffffffffffff",
+  commonAreaFeature: "abababab-abab-4bab-8bab-abababababab",
+  amenityFeature: "acacacac-acac-4cac-8cac-acacacacacac",
 });
 
 let previousGlobals;
@@ -79,9 +81,11 @@ export function createPublicIntakeFixture(options = {}) {
       { ...scope(ids.otherTenant, ids.otherProject, ids.otherPhase), id: uuid(22), snapshot_id: ids.otherSnapshot, published_at: "2026-01-01" },
     ],
     map_features: [
-      { ...scope(ids.tenant, ids.project, ids.phase), snapshot_id: ids.snapshot, identity_id: ids.feature, is_active: options.inactiveOutline !== true, public_visible: true },
-      { ...scope(ids.tenant, ids.project, ids.secondPhase), snapshot_id: ids.secondSnapshot, identity_id: ids.secondFeature, is_active: true, public_visible: true },
-      { ...scope(ids.otherTenant, ids.otherProject, ids.otherPhase), snapshot_id: ids.otherSnapshot, identity_id: ids.otherFeature, is_active: true, public_visible: true },
+      { ...scope(ids.tenant, ids.project, ids.phase), snapshot_id: ids.snapshot, identity_id: ids.feature, feature_kind: "demo_plot", is_active: options.inactiveOutline !== true, public_visible: true },
+      { ...scope(ids.tenant, ids.project, ids.phase), snapshot_id: ids.snapshot, identity_id: ids.commonAreaFeature, feature_kind: "common_area", is_active: true, public_visible: true },
+      { ...scope(ids.tenant, ids.project, ids.phase), snapshot_id: ids.snapshot, identity_id: ids.amenityFeature, feature_kind: "amenity", is_active: true, public_visible: true },
+      { ...scope(ids.tenant, ids.project, ids.secondPhase), snapshot_id: ids.secondSnapshot, identity_id: ids.secondFeature, feature_kind: "demo_plot", is_active: true, public_visible: true },
+      { ...scope(ids.otherTenant, ids.otherProject, ids.otherPhase), snapshot_id: ids.otherSnapshot, identity_id: ids.otherFeature, feature_kind: "demo_plot", is_active: true, public_visible: true },
     ],
     project_plot_content: [
       { ...scope(ids.tenant, ids.project, ids.phase), identity_id: ids.feature, parcel_id: 42, public_visible: options.hiddenLot !== true },
@@ -96,6 +100,10 @@ export function createPublicIntakeFixture(options = {}) {
     ],
     applications: [], leads: [], lead_activities: [], follow_up_tasks: [],
   };
+  if (options.nonPlotLinkedLot) {
+    db.parcels.push({ ...scope(ids.tenant, ids.project, ids.phase), id: 44, lot_number: "44", dimensions: "50 x 100", base_price: 14000, status: "Available", needs_review: false, masterplan_version_id: null });
+    db.project_plot_content.push({ ...scope(ids.tenant, ids.project, ids.phase), identity_id: ids.amenityFeature, parcel_id: 44, public_visible: true });
+  }
   if (options.inactivePhaseTest) db.development_phases.find((row) => row.id === ids.secondPhase).is_active = false;
 
   const hostBindings = {
@@ -109,11 +117,16 @@ export function createPublicIntakeFixture(options = {}) {
     env: {
       SUPABASE_URL: "https://supabase.invalid", SUPABASE_SERVICE_ROLE_KEY: "test-role",
       SUPPRESS_OUTBOUND_EMAILS: "true",
+      TURNSTILE_SECRET_KEY: "synthetic-turnstile-secret",
+      WAMULE_LEGACY_INQUIRY_COMPAT_ENABLED: "true",
       WAMULE_LEGACY_INQUIRY_TENANT_SLUG: "example",
       WAMULE_LEGACY_INQUIRY_PROJECT_SLUG: "project",
       WAMULE_LEGACY_INQUIRY_PHASE_SLUG: "initial",
     },
     db, calls: [], writes: [], sends: [], events: [], queries: [], logs: [], inquiries: new Map(), handler: null,
+    challengeVerifications: [], challengeResponse: options.challengeResponse ?? null,
+    challengeNetworkError: options.challengeNetworkError === true,
+    challengeHttpStatus: options.challengeHttpStatus ?? 200,
   };
 
   class Query {
@@ -152,6 +165,11 @@ export function createPublicIntakeFixture(options = {}) {
     from(table) { return new Query(table); },
     async rpc(name, args) {
       s.calls.push({ name, args }); s.events.push(name);
+      if (name === "reserve_inquiry_confirmation_quota") {
+        return options.quotaError
+          ? { data: null, error: { message: "synthetic quota failure" } }
+          : { data: options.quotaReserved !== false, error: null };
+      }
       if (name === "resolve_public_hostname") {
         const host = String(args.p_hostname).toLowerCase();
         return hostBindings[host]
@@ -194,6 +212,7 @@ export function createPublicIntakeFixture(options = {}) {
               && db.map_features.some((feature) => feature.tenant_id === args.p_tenant_id
                 && feature.project_id === args.p_project_id && feature.phase_id === args.p_phase_id
                 && feature.snapshot_id === snapshot.id && feature.is_active && feature.public_visible
+                && feature.feature_kind === "demo_plot"
                 && db.project_plot_content.some((content) => content.identity_id === feature.identity_id
                   && content.tenant_id === args.p_tenant_id && content.project_id === args.p_project_id
                   && content.phase_id === args.p_phase_id && content.public_visible && content.parcel_id === parcelId)));
@@ -238,7 +257,21 @@ export async function installEdgeHandler(s, file) {
   const bundled = await build({ stdin: { contents: source, resolveDir: sourceDirectory, loader: "ts" }, bundle: true, write: false, platform: "neutral", format: "esm" });
   globalThis.__publicIntakeTestClient = s.client;
   globalThis.Deno = { env: { get: (key) => s.env[key] }, serve: (handler) => { s.handler = handler; } };
-  globalThis.fetch = async (...args) => { s.sends.push(args); return new Response("{}", { status: 200 }); };
+  globalThis.fetch = async (...args) => {
+    const [url, init] = args;
+    if (String(url).includes("challenges.cloudflare.com/turnstile/v0/siteverify")) {
+      s.challengeVerifications.push({ url: String(url), init });
+      if (s.challengeNetworkError) throw new Error("synthetic Turnstile network failure");
+      const result = s.challengeResponse ?? { success: true, hostname: s.challengeHostname ?? "example.test", action: "public_inquiry" };
+      return new Response(JSON.stringify(result), { status: s.challengeHttpStatus, headers: { "content-type": "application/json" } });
+    }
+    if (String(url).includes("api.resend.com/emails")) {
+      s.sends.push(args);
+      s.events.push("resend-email");
+      return new Response(JSON.stringify({ id: "synthetic-email-id" }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    return new Response("{}", { status: 200 });
+  };
   console.info = (...args) => { s.logs.push(args.map(String).join(" ")); };
   if (!globalThis.crypto) {
     const { webcrypto } = await import("node:crypto");
