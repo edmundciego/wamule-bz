@@ -199,6 +199,7 @@ const HOPKINS_MAP_ASPECT = 5700 / 4800;
 // the boundary plots and the access roads visible in the source plan.
 const HOPKINS_DEFAULT_ZOOM = 1.065;
 const HOPKINS_LABEL_ZOOM = HOPKINS_DEFAULT_ZOOM + 0.5;
+const HOPKINS_PRINTED_PLAN_ZOOM = MAX_ZOOM - 0.5;
 
 function centeredMapPan(zoom: number, viewBoxH: number): { x: number; y: number } {
   return { x: (100 - 100 / zoom) / 2, y: (viewBoxH - viewBoxH / zoom) / 2 };
@@ -838,7 +839,9 @@ export function PublicLotMap({
   const hostedDemoMap = basePayload?.map_experience_mode === "demo";
   const isHopkinsHostedMap = hasHopkinsReferencePricing(basePayload);
   const minimumZoom = isHopkinsStandalone && isHopkinsHostedMap ? HOPKINS_DEFAULT_ZOOM : MIN_ZOOM;
-  const hopkinsOverview = isHopkinsStandalone && zoom < HOPKINS_LABEL_ZOOM;
+  // At close zoom, the source plan supplies the numbers and measurements.
+  const hopkinsSimplifiedPlan = isHopkinsStandalone && zoom < HOPKINS_PRINTED_PLAN_ZOOM;
+  const showHopkinsPlotNumbers = hopkinsSimplifiedPlan && zoom >= HOPKINS_LABEL_ZOOM;
   const hopkinsPhoneControls = isHopkinsStandalone && smallPhone;
 
   const correctionReviewTitle = correctionMapLayer?.title;
@@ -2124,7 +2127,7 @@ export function PublicLotMap({
                   : "Polygon drawing paused. Choose Start Next Polygon before tracing another child; drag to pan the source drawing."
                 : "Lot map. Drag to pan; use the controls or pinch to zoom."}</title>
               {masterplanUrl ? (
-                <g opacity={hopkinsOverview ? 0.34 : 1} data-testid={isHopkinsStandalone ? "hopkins-plan-raster" : undefined}>
+                <g opacity={hopkinsSimplifiedPlan ? 0.34 : 1} data-testid={isHopkinsStandalone ? "hopkins-plan-raster" : undefined}>
                   <MapRasterLayer
                     src={masterplanUrl}
                     x={0}
@@ -2135,7 +2138,7 @@ export function PublicLotMap({
                   />
                 </g>
               ) : null}
-              {isHopkinsHostedMap && (!isHopkinsStandalone || hopkinsOverview) ? (
+              {isHopkinsHostedMap && (!isHopkinsStandalone || hopkinsSimplifiedPlan) ? (
                 <rect
                   data-testid="hopkins-printed-price-card-mask"
                   aria-hidden="true"
@@ -2166,9 +2169,9 @@ export function PublicLotMap({
                     coordinates={polygon}
                     coordinateScale={{ y: yScale }}
                     fill={isHopkinsHostedMap && parcel.tier_color_hex ? style.fill : hostedDemoMap ? selected ? "var(--lotmap-accent)" : style.fill : selected ? "var(--lotmap-accent)" : correctionMapLayer ? review.fill : localPreviewChild ? LOCAL_PREVIEW_GEOMETRY_COLOR : "none"}
-                    fillOpacity={isHopkinsStandalone ? hopkinsOverview ? 0.92 : 0 : isHopkinsHostedMap ? 0 : hostedDemoMap ? selected ? 0.3 : 0.18 : selected ? 0.32 : correctionMapLayer ? 0.13 : localPreviewChild ? 0.1 : 0}
+                    fillOpacity={isHopkinsStandalone ? hopkinsSimplifiedPlan ? 0.92 : 0 : isHopkinsHostedMap ? 0 : hostedDemoMap ? selected ? 0.3 : 0.18 : selected ? 0.32 : correctionMapLayer ? 0.13 : localPreviewChild ? 0.1 : 0}
                     stroke={selectedMapPreference ? "#0f172a" : selected && isHopkinsHostedMap ? "#17221d" : picked ? "#1d4ed8" : selected ? "var(--lotmap-accent)" : correctionMapLayer ? review.stroke : localPreviewChild ? LOCAL_PREVIEW_GEOMETRY_COLOR : style.stroke}
-                    strokeWidth={selectedMapPreference ? 2.4 : selected && isHopkinsHostedMap ? 2 : selected ? 3.5 : hovered || picked ? 1.6 : localPreviewChild ? 1.8 : reviewPending ? 1.1 : isHopkinsStandalone ? hopkinsOverview ? 0.75 : 0.9 : isHopkinsHostedMap ? 1.05 : 0.8}
+                    strokeWidth={selectedMapPreference ? 2.4 : selected && isHopkinsHostedMap ? 2 : selected ? 3.5 : hovered || picked ? 1.6 : localPreviewChild ? 1.8 : reviewPending ? 1.1 : isHopkinsStandalone ? hopkinsSimplifiedPlan ? 0.75 : 0.9 : isHopkinsHostedMap ? 1.05 : 0.8}
                     strokeLinejoin="round"
                     vectorEffect="non-scaling-stroke"
                     pointerEvents="none"
@@ -2397,7 +2400,7 @@ export function PublicLotMap({
                     const isFocused = parcel.local_key === (focusLotKey ?? hoveredLocalKey);
                     const showNearbyDemoLabels = localPreviewMode && zoom >= 2.2;
                     if (isHopkinsHostedMap && !isHopkinsStandalone && !isFocused) return null;
-                    if (isHopkinsStandalone && zoom < HOPKINS_LABEL_ZOOM) return null;
+                    if (isHopkinsStandalone && !showHopkinsPlotNumbers) return null;
                     if (!isFocused && !showNearbyDemoLabels && !isHopkinsStandalone) return null;
                     const polygon = Array.isArray(parcel.map_polygon) ? parcel.map_polygon : [];
                     if (polygon.length < 3) return null;
