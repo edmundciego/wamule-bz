@@ -313,79 +313,148 @@
   }
 }
 
-.hopkins-map-stage {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
+.hopkins-map-header {
+  display: grid;
+  align-items: center;
+  border-color: #d8dfd4;
+  grid-template-columns: minmax(0, 1fr) minmax(10rem, 16rem) auto;
+  grid-template-areas: "brand search controls";
+  gap: 0.5rem 0.75rem;
+  padding: 0.625rem 0.875rem;
 }
 
-.hopkins-map-canvas {
-  position: relative;
-  flex: 1 1 auto;
-  width: 100%;
-  min-height: 0;
-  overflow: hidden;
+.hopkins-map-brand {
+  grid-area: brand;
+}
+
+.hopkins-map-search {
+  grid-area: search;
+}
+
+.hopkins-map-search > input {
+  border-color: #cdd6cb;
+  border-radius: 0.625rem;
 }
 
 .hopkins-map-toolbar {
-  position: relative;
-  z-index: 20;
-  flex: 0 0 3.25rem;
-  height: 3.25rem;
+  grid-area: controls;
+  overflow: hidden;
+  border: 1px solid #cdd6cb;
+  border-radius: 0.625rem;
+  background: hsl(var(--card));
 }
 
-@media (max-width: 480px) {
+.hopkins-map-toolbar > button {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.hopkins-map-toolbar > button + button {
+  border-left: 1px solid #d8dfd4;
+}
+
+.hopkins-map-toolbar > button:focus-visible {
+  outline-offset: -2px;
+}
+
+.hopkins-map-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(16rem, 18rem);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 0.625rem;
+  padding: 0.625rem;
+  background: hsl(var(--background));
+}
+
+.hopkins-map-stage {
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid #d8dfd4;
+  border-radius: 0.875rem;
+  background: #f4f7f1;
+}
+
+.hopkins-map-canvas {
+  position: absolute;
+  inset: 0;
+}
+
+.hopkins-map-sidebar {
+  align-self: start;
+  max-height: 100%;
+}
+
+.hopkins-price-guide,
+.hopkins-plot-detail {
+  border: 1px solid #d8dfd4;
+  border-radius: 0.875rem;
+  background: hsl(var(--card));
+}
+
+.hopkins-plot-detail {
+  padding: 0.75rem;
+}
+
+@media (max-width: 767px) {
   .hopkins-standalone-shell {
     height: auto !important;
     min-height: 100dvh;
     overflow: visible;
   }
 
-  [data-map-presentation="hopkins-standalone"] {
+  [data-map-presentation="hopkins-standalone"]:not(:fullscreen, .fixed) {
     height: auto !important;
     min-height: 0;
-    flex: 0 0 auto;
+    flex: 1 0 auto;
     overflow: visible;
+  }
+
+  .hopkins-map-header {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "brand brand"
+      "search controls";
+    padding: 0.5rem 0.625rem;
   }
 
   .hopkins-map-layout {
-    grid-template-rows: auto auto !important;
-    flex: 0 0 auto;
-    min-height: 0;
-    overflow: visible;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    align-content: start;
   }
 
   .hopkins-map-stage {
-    height: auto !important;
-    min-height: 0;
-    flex: 0 0 auto;
-    width: 100%;
-    overflow: hidden;
+    height: clamp(21rem, 52dvh, 31rem);
   }
 
-  .hopkins-map-canvas {
-    flex: 0 0 auto;
-    height: auto;
-    aspect-ratio: 5700 / 4800;
-  }
-
-  .hopkins-map-toolbar {
-    position: relative;
-    z-index: 20;
-    height: 3.25rem;
-    flex-basis: 3.25rem;
+  .hopkins-map-sidebar {
+    max-height: none;
+    overflow: visible;
     padding-bottom: env(safe-area-inset-bottom);
   }
 
-  [data-map-presentation="hopkins-standalone"] aside {
-    max-height: none !important;
-    overflow: visible !important;
-    padding-bottom: calc(0.5rem + env(safe-area-inset-bottom));
+  [data-map-presentation="hopkins-standalone"]:is(:fullscreen, .fixed) .hopkins-map-layout {
+    grid-template-rows: minmax(0, 1fr) auto;
+    align-content: stretch;
+    overflow-y: auto;
   }
 
-  [data-map-presentation="hopkins-standalone"] [data-testid="hopkins-pricing-legend"] > div {
-    max-height: 16dvh;
-    overflow-y: auto;
+  [data-map-presentation="hopkins-standalone"]:is(:fullscreen, .fixed) .hopkins-map-stage {
+    height: 100%;
+    min-height: min(21rem, 45dvh);
+  }
+}
+
+@media (max-width: 319px) {
+  .hopkins-map-header {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "brand" "search" "controls";
+  }
+
+  .hopkins-map-toolbar {
+    justify-self: start;
   }
 }
 

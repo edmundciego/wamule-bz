@@ -62,10 +62,9 @@ export function EmbeddableMapPage({
       : "relative flex h-screen w-screen flex-col overflow-hidden bg-background"}
     style={{ width: "100vw", height: hopkinsProject ? "100dvh" : "100vh" }}>
       {showHopkinsDemoBanner ? (
-        <div className="flex min-h-10 shrink-0 items-center justify-center gap-1 border-b border-[#e5e0d6] bg-[#f7f5ef] px-3 py-2 text-center text-xs text-[#2d2317] sm:text-sm" role="note">
-          <strong>Hopkins Grove demo.</strong>
-          <span>Prices shown are reference prices from the Hopkins Grove PDF.</span>
-        </div>
+        <p className="shrink-0 border-b border-border bg-background px-3 py-1.5 text-center text-xs leading-4 text-muted-foreground" role="note">
+          <strong>Hopkins Grove demo.</strong>{" "}Prices shown are reference prices from the Hopkins Grove PDF.
+        </p>
       ) : null}
       {phases.length > 1 && !hopkinsProject ? <label className="absolute left-4 top-4 z-50 flex items-center gap-2 rounded-md border bg-card/95 px-3 py-2 text-sm shadow-sm">
         <span>Phase</span>
