@@ -313,45 +313,76 @@
   }
 }
 
+[data-map-presentation="hopkins-standalone"] {
+  --hopkins-paper: #faf9f4;
+  --hopkins-map-paper: #f3f3eb;
+  --hopkins-rule: #d6ddd1;
+  --hopkins-heading: #183c2e;
+  background: var(--hopkins-paper);
+}
+
 .hopkins-map-header {
   display: grid;
   align-items: center;
-  border-color: #d8dfd4;
-  grid-template-columns: minmax(0, 1fr) minmax(10rem, 16rem) auto;
+  border-color: var(--hopkins-rule);
+  grid-template-columns: minmax(0, 1fr) minmax(10rem, 17rem) auto;
   grid-template-areas: "brand search controls";
   gap: 0.5rem 0.75rem;
-  padding: 0.625rem 0.875rem;
+  padding: 0.75rem 1.5rem;
+  background: var(--hopkins-paper);
 }
 
 .hopkins-map-brand {
   grid-area: brand;
 }
 
+.hopkins-map-title {
+  color: var(--hopkins-heading);
+  font-size: clamp(1.5rem, 2.3vw, 1.875rem);
+  font-weight: 650;
+  letter-spacing: -0.035em;
+  line-height: 1.12;
+}
+
+.hopkins-map-byline {
+  margin-top: 0.1875rem;
+  color: #4f6257;
+  font-size: 0.75rem;
+  line-height: 1.35;
+}
+
 .hopkins-map-search {
   grid-area: search;
 }
 
-.hopkins-map-search > input {
-  border-color: #cdd6cb;
+.hopkins-map-search > input,
+.hopkins-map-toolbar {
+  border: 1px solid var(--hopkins-rule);
   border-radius: 0.625rem;
+  background: #fffefb;
 }
 
 .hopkins-map-toolbar {
   grid-area: controls;
-  overflow: hidden;
-  border: 1px solid #cdd6cb;
-  border-radius: 0.625rem;
-  background: hsl(var(--card));
 }
 
 .hopkins-map-toolbar > button {
   border: 0;
-  border-radius: 0;
   box-shadow: none;
+  background: transparent;
 }
 
 .hopkins-map-toolbar > button + button {
-  border-left: 1px solid #d8dfd4;
+  border-left: 1px solid var(--hopkins-rule);
+  border-radius: 0;
+}
+
+.hopkins-map-toolbar > button:last-child {
+  border-radius: 0 0.625rem 0.625rem 0;
+}
+
+.hopkins-map-toolbar > button:enabled:hover {
+  background: #e9eee5;
 }
 
 .hopkins-map-toolbar > button:focus-visible {
@@ -360,20 +391,16 @@
 
 .hopkins-map-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(16rem, 18rem);
+  grid-template-columns: minmax(0, 1fr) clamp(17.5rem, 23%, 21rem);
   grid-template-rows: minmax(0, 1fr);
-  gap: 0.625rem;
-  padding: 0.625rem;
-  background: hsl(var(--background));
+  background: var(--hopkins-paper);
 }
 
 .hopkins-map-stage {
   position: relative;
   min-height: 0;
   overflow: hidden;
-  border: 1px solid #d8dfd4;
-  border-radius: 0.875rem;
-  background: #f4f7f1;
+  background: var(--hopkins-map-paper);
 }
 
 .hopkins-map-canvas {
@@ -382,19 +409,90 @@
 }
 
 .hopkins-map-sidebar {
+  border-left: 1px solid var(--hopkins-rule);
+  background: var(--hopkins-paper);
+}
+
+.hopkins-price-guide > summary {
+  padding: 0.875rem 1.25rem;
+  color: var(--hopkins-heading);
+  font-size: 1.0625rem;
+  font-weight: 650;
+}
+
+.hopkins-price-guide-content {
+  padding: 0 1.25rem 1rem;
+}
+
+.hopkins-price-guide-content > section + section {
+  margin-top: 0.875rem;
+}
+
+.hopkins-price-guide-content li {
+  align-items: baseline;
+  padding: 0.375rem 0;
+  border-bottom: 1px solid #e2e5da;
+  font-size: 0.8125rem;
+  line-height: 1.2;
+}
+
+.hopkins-price-guide-content li > span:first-child {
   align-self: start;
-  max-height: 100%;
 }
 
-.hopkins-price-guide,
-.hopkins-plot-detail {
-  border: 1px solid #d8dfd4;
-  border-radius: 0.875rem;
-  background: hsl(var(--card));
+.hopkins-price-guide-content li > span:last-child {
+  color: var(--hopkins-heading);
+}
+
+.hopkins-price-guide-content li > span:nth-child(2) > span:not(:first-child) {
+  font-size: 0.75rem;
+  line-height: 1.45;
+}
+
+.hopkins-price-guide-content ul {
+  margin-top: 0.125rem;
+}
+
+.hopkins-price-guide-content ul > li + li {
+  margin-top: 0;
+}
+
+.hopkins-price-guide-content > p {
+  border-color: var(--hopkins-rule);
+}
+
+.hopkins-pricing-notes {
+  margin-top: 0.625rem;
+  border-top: 1px solid var(--hopkins-rule);
+}
+
+.hopkins-pricing-notes > summary {
+  display: list-item;
+  min-height: 2.75rem;
+  padding-block: 0.75rem;
+  color: var(--hopkins-heading);
+  cursor: pointer;
+  font-size: 0.8125rem;
+  font-weight: 600;
 }
 
 .hopkins-plot-detail {
-  padding: 0.75rem;
+  padding: 1.25rem;
+  border-bottom: 1px solid var(--hopkins-rule);
+}
+
+.hopkins-plot-detail h2 {
+  color: var(--hopkins-heading);
+  font-size: 1.5rem;
+  letter-spacing: -0.02em;
+}
+
+.hopkins-plot-detail dl {
+  border-color: var(--hopkins-rule);
+}
+
+.hopkins-plot-detail dl div:last-child dt + dd {
+  font-size: 0.9375rem;
 }
 
 @media (max-width: 767px) {
@@ -416,7 +514,8 @@
     grid-template-areas:
       "brand brand"
       "search controls";
-    padding: 0.5rem 0.625rem;
+    gap: 0.5rem;
+    padding: 0.625rem 0.875rem;
   }
 
   .hopkins-map-layout {
@@ -426,13 +525,26 @@
   }
 
   .hopkins-map-stage {
-    height: clamp(21rem, 52dvh, 31rem);
+    height: auto;
+    min-height: min(17rem, 58dvh);
+    aspect-ratio: var(--demo-map-aspect, 1.1875);
   }
 
   .hopkins-map-sidebar {
     max-height: none;
     overflow: visible;
+    border-top: 1px solid var(--hopkins-rule);
+    border-left: 0;
     padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  .hopkins-price-guide > summary {
+    padding: 0.625rem 0.875rem;
+  }
+
+  .hopkins-price-guide-content,
+  .hopkins-plot-detail {
+    padding-inline: 0.875rem;
   }
 
   [data-map-presentation="hopkins-standalone"]:is(:fullscreen, .fixed) .hopkins-map-layout {
@@ -444,6 +556,12 @@
   [data-map-presentation="hopkins-standalone"]:is(:fullscreen, .fixed) .hopkins-map-stage {
     height: 100%;
     min-height: min(21rem, 45dvh);
+    aspect-ratio: auto;
+  }
+
+  [data-map-presentation="hopkins-standalone"]:is(:fullscreen, .fixed) .hopkins-map-sidebar {
+    max-height: 40dvh;
+    overflow-y: auto;
   }
 }
 

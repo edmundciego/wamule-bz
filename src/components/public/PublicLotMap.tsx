@@ -238,15 +238,15 @@ type HopkinsTierKey = keyof typeof hopkinsTierSource.tiers;
 const HOPKINS_TIER_ORDER: HopkinsTierKey[] = ["standard", "premium", "boulevard", "creek", "orange", "purple", "red"];
 
 const HOPKINS_OVERVIEW_COLORS: Record<HopkinsTierKey, string> = {
-  standard: "#eddb93",
-  premium: "#e8b4a2",
-  boulevard: "#91b77b",
-  creek: "#81c4cb",
-  orange: "#e2a348",
-  purple: "#b49bc9",
-  red: "#c76053",
+  standard: "#e8cb78",
+  premium: "#e0a490",
+  boulevard: "#89ad76",
+  creek: "#77b5bf",
+  orange: "#d69b52",
+  purple: "#ad95c0",
+  red: "#be6857",
 };
-const HOPKINS_OPEN_SPACE_COLOR = "#dbe6d7";
+const HOPKINS_OPEN_SPACE_COLOR = "#d5e3d0";
 const HOPKINS_OVERVIEW_RASTER = /(?:^|\/)hopkins-d82e5880371e8de7\.webp(?:[?#]|$)/;
 // Keep road and creek context around this source image's subdivision. Its
 // duplicate branding and printed price table sit outside this clip.
@@ -256,8 +256,8 @@ const HOPKINS_OVERVIEW_RASTER_AREA = [
   { x: 100, y: 80 },
   { x: 100, y: 100 },
   { x: 24.5, y: 100 },
-  { x: 24.5, y: 58 },
-  { x: 0, y: 58 },
+  { x: 24.5, y: 56.5 },
+  { x: 0, y: 56.5 },
 ];
 
 function hopkinsOverviewColor(key: string | null | undefined): string | undefined {
@@ -315,8 +315,18 @@ function formatRecordedArea(parcel: PublicLotParcel): string | null {
 }
 
 function HopkinsPricingLegend({ defaultOpen = true, standalone = false }: { defaultOpen?: boolean; standalone?: boolean }) {
+  const referenceNote = (
+    <p className="text-xs leading-5 text-muted-foreground">
+      BZD reference amounts only; the source plan prints “$” without naming a currency. The BZD {new Intl.NumberFormat("en-US").format(hopkinsTierSource.source_pricing.corner_premium)} corner premium applies only to independently verified corner plots. Highway Front has no stated size basis.
+    </p>
+  );
+  const financingNote = (
+    <p className="mt-2 text-xs leading-5 text-muted-foreground">
+      Source plan note: “{hopkinsTierSource.source_pricing.financing_source_note}.” Terms and current availability are not verified.
+    </p>
+  );
   return (
-    <details open={defaultOpen} className={cn("group shrink-0 rounded-lg border border-border bg-background", standalone && "hopkins-price-guide")} data-testid="hopkins-pricing-legend">
+    <details open={defaultOpen} className={cn("group shrink-0", standalone ? "hopkins-price-guide" : "rounded-lg border border-border bg-background")} data-testid="hopkins-pricing-legend">
       <summary className="focus-ring flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-sm font-semibold text-foreground [&::-webkit-details-marker]:hidden">
         <span className="mr-auto">{standalone ? "Price guide" : "Hopkins price guide"}</span>
         {standalone ? (
@@ -328,7 +338,7 @@ function HopkinsPricingLegend({ defaultOpen = true, standalone = false }: { defa
         ) : null}
         <ChevronDown aria-hidden="true" size={16} className="shrink-0 text-muted-foreground group-open:rotate-180" />
       </summary>
-      <div className="border-t border-border px-3 pb-3 pt-2" aria-label="Prices from the original Hopkins plan">
+      <div className={standalone ? "hopkins-price-guide-content" : "border-t border-border px-3 pb-3 pt-2"} aria-label="Prices from the original Hopkins plan">
         {(["Residential", "Commercial"] as const).map((group) => (
           <section key={group} className="mt-2 first:mt-0" aria-label={`${group} price groups`}>
             <h3 className="text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">{group}</h3>
@@ -360,16 +370,18 @@ function HopkinsPricingLegend({ defaultOpen = true, standalone = false }: { defa
             Park / Open space
           </p>
         ) : null}
-        <p className="mt-3 border-t border-border pt-2 text-xs leading-4 text-muted-foreground">
-          BZD reference amounts only; the source plan prints “$” without naming a currency. The BZD {new Intl.NumberFormat("en-US").format(hopkinsTierSource.source_pricing.corner_premium)} corner premium applies only to independently verified corner plots. Highway Front has no stated size basis.
-        </p>
+        {standalone ? null : <div className="mt-3 border-t border-border pt-2">{referenceNote}</div>}
         <p className="mt-2 flex items-center gap-1.5 border-t border-border pt-2 text-xs font-medium text-muted-foreground">
           <span className="inline-block h-3 w-4 rounded-sm border-2 border-white bg-transparent shadow-[0_0_0_1px_#17221d]" aria-hidden="true" />
           Selected plot outline
         </p>
-        <p className="mt-2 text-xs leading-4 text-muted-foreground">
-          Source plan note: “{hopkinsTierSource.source_pricing.financing_source_note}.” Terms and current availability are not verified.
-        </p>
+        {standalone ? (
+          <details className="hopkins-pricing-notes">
+            <summary className="focus-ring">Pricing notes</summary>
+            {referenceNote}
+            {financingNote}
+          </details>
+        ) : financingNote}
       </div>
     </details>
   );
@@ -1861,9 +1873,9 @@ export function PublicLotMap({
               <img src={mapHeaderLogo} alt={headerLogoAlt || "Hopkins Grove logo"} data-testid="hopkins-map-header-logo" className="h-8 max-w-24 shrink-0 object-contain" />
             ) : null}
             <div className="min-w-0">
-              <h1 className="truncate text-xl font-semibold leading-6 tracking-tight text-primary">{mapHeaderTitle}</h1>
+              <h1 className="hopkins-map-title truncate text-primary">{mapHeaderTitle}</h1>
               {payload?.branding.company_name ? (
-                <p className="truncate text-xs leading-4 text-muted-foreground">{payload.branding.company_name}</p>
+                <p className="hopkins-map-byline truncate">{payload.branding.company_name}</p>
               ) : null}
             </div>
           </div>
@@ -2287,9 +2299,9 @@ export function PublicLotMap({
               ) : null}
               {masterplanUrl ? (
                 <g
-                  opacity={hopkinsSimplifiedPlan ? 0.38 : 1}
+                  opacity={hopkinsSimplifiedPlan ? 0.52 : 1}
                   clipPath={clipHopkinsRaster ? `url(#${hopkinsRasterClipId})` : undefined}
-                  style={hopkinsSimplifiedPlan ? { mixBlendMode: "multiply" } : undefined}
+                  style={hopkinsSimplifiedPlan ? { mixBlendMode: "multiply", filter: "saturate(0.55)" } : undefined}
                   data-testid={isHopkinsStandalone ? "hopkins-plan-raster" : undefined}
                 >
                   <MapRasterLayer
@@ -2409,10 +2421,10 @@ export function PublicLotMap({
                     coordinates={polygon}
                     coordinateScale={{ y: yScale }}
                     fill={overviewColor ?? (isHopkinsHostedMap && parcel.tier_color_hex ? style.fill : hostedDemoMap ? selected ? "var(--lotmap-accent)" : style.fill : selected ? "var(--lotmap-accent)" : correctionMapLayer ? review.fill : localPreviewChild ? LOCAL_PREVIEW_GEOMETRY_COLOR : "none")}
-                    fillOpacity={isHopkinsStandalone ? hopkinsSimplifiedPlan ? 0.94 : 0 : isHopkinsHostedMap ? 0 : hostedDemoMap ? selected ? 0.3 : 0.18 : selected ? 0.32 : correctionMapLayer ? 0.13 : localPreviewChild ? 0.1 : 0}
-                    stroke={selectedMapPreference ? "#0f172a" : selected && isHopkinsHostedMap ? "#17221d" : picked ? "#1d4ed8" : selected ? "var(--lotmap-accent)" : correctionMapLayer ? review.stroke : localPreviewChild ? LOCAL_PREVIEW_GEOMETRY_COLOR : overviewColor ? "#465748" : style.stroke}
-                    strokeOpacity={overviewColor && !selected && !hovered ? 0.36 : undefined}
-                    strokeWidth={selectedMapPreference ? 2.4 : selected && isHopkinsHostedMap ? 2 : selected ? 3.5 : hovered || picked ? 1.6 : localPreviewChild ? 1.8 : reviewPending ? 1.1 : isHopkinsStandalone ? hopkinsSimplifiedPlan ? 0.75 : 0.9 : isHopkinsHostedMap ? 1.05 : 0.8}
+                    fillOpacity={isHopkinsStandalone ? hopkinsSimplifiedPlan ? 1 : 0 : isHopkinsHostedMap ? 0 : hostedDemoMap ? selected ? 0.3 : 0.18 : selected ? 0.32 : correctionMapLayer ? 0.13 : localPreviewChild ? 0.1 : 0}
+                    stroke={selectedMapPreference ? "#0f172a" : selected && isHopkinsHostedMap ? "#17221d" : picked ? "#1d4ed8" : selected ? "var(--lotmap-accent)" : correctionMapLayer ? review.stroke : localPreviewChild ? LOCAL_PREVIEW_GEOMETRY_COLOR : overviewColor ? "#475247" : style.stroke}
+                    strokeOpacity={overviewColor && !selected && !hovered ? 0.58 : undefined}
+                    strokeWidth={selectedMapPreference ? 2.4 : selected && isHopkinsHostedMap ? 2 : selected ? 3.5 : hovered || picked ? 1.6 : localPreviewChild ? 1.8 : reviewPending ? 1.1 : isHopkinsStandalone ? hopkinsSimplifiedPlan ? 0.62 : 0.9 : isHopkinsHostedMap ? 1.05 : 0.8}
                     strokeLinejoin="round"
                     vectorEffect="non-scaling-stroke"
                     pointerEvents="none"
@@ -3163,7 +3175,7 @@ export function PublicLotMap({
                 </p>
               </section>
             )}
-            {isHopkinsHostedMap && showPrices ? <HopkinsPricingLegend defaultOpen={!isHopkinsStandalone || !compactLayout} standalone={isHopkinsStandalone} /> : null}
+            {isHopkinsHostedMap && showPrices ? <HopkinsPricingLegend defaultOpen={!isHopkinsStandalone || !compactLayout || !focusLot} standalone={isHopkinsStandalone} /> : null}
           </aside>
         ) : null}
       </div>
