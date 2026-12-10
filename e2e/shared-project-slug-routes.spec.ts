@@ -297,7 +297,7 @@ test("Hopkins shows only verified plot numbers and carries reference pricing int
         map_feature_ref: provisionalId, demo_label: "Plot 195", source_tier_key: "standard",
         feature_kind: "demo_plot", selection_eligible: true,
         source_printed_lot_number_candidate: provisionalNumber, source_printed_lot_number_status: "ocr-match-pending-human-review",
-        map_polygon: [{ x: 55, y: 15 }, { x: 75, y: 15 }, { x: 75, y: 35 }, { x: 55, y: 35 }],
+        map_polygon: [{ x: 55, y: 42 }, { x: 75, y: 42 }, { x: 75, y: 57 }, { x: 55, y: 57 }],
       }, {
         map_feature_ref: "50000000-0000-4000-8000-000000000033",
         demo_label: "Park / Open space",
@@ -353,6 +353,7 @@ test("Hopkins shows only verified plot numbers and carries reference pricing int
   await expect(selection).toContainText(price);
 
   await page.goto("/p/hopkins-grove/hopkins-grove/map?phase=initial");
+  await expect(page.getByRole("note").filter({ hasText: "Hopkins Grove demo." })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Project phase" })).toHaveCount(0);
   const standaloneLegend = page.getByTestId("hopkins-pricing-legend");
   if (!await standaloneLegend.evaluate((element) => (element as HTMLDetailsElement).open)) {
@@ -374,6 +375,7 @@ test("Hopkins shows only verified plot numbers and carries reference pricing int
   const standaloneDetails = page.getByRole("region", { name: "Details for Plot 821" });
   await expect(standaloneDetails).toBeVisible();
   await expect(frame).toHaveAttribute("viewBox", overview);
+  await expect(frame.locator("[data-map-label]")).toHaveText([verifiedNumber]);
   for (const name of ["Zoom to Plot 821", "Get more info about this plot", "Apply with this plot"]) {
     const action = standaloneDetails.getByRole("button", { name, exact: true });
     await action.scrollIntoViewIfNeeded();
@@ -384,6 +386,20 @@ test("Hopkins shows only verified plot numbers and carries reference pricing int
   await page.screenshot({ path: testInfo.outputPath("hopkins-plot-821.png") });
   await standaloneDetails.getByRole("button", { name: "Zoom to Plot 821", exact: true }).click();
   await expect(frame).not.toHaveAttribute("viewBox", overview);
+
+  await page.goto("/p/hopkins-grove/hopkins-grove/map?phase=initial");
+  for (let step = 0; step < 5; step += 1) {
+    await page.getByRole("button", { name: "Zoom in", exact: true }).click();
+  }
+  const closeViewport = await frame.getAttribute("viewBox");
+  if (!closeViewport) throw new Error("The map has no zoomed viewport.");
+  const visibleUnnumberedPlot = options.getByRole("option", { name: "Select Map plot", exact: true });
+  if (testInfo.project.use.hasTouch) await visibleUnnumberedPlot.tap();
+  else await visibleUnnumberedPlot.click();
+  await expect(visibleUnnumberedPlot).toHaveAttribute("aria-selected", "true");
+  await expect(frame).toHaveAttribute("viewBox", closeViewport);
+  await expect(frame.getByTestId("selected-source-tier-outline")).toBeInViewport();
+  await expect(frame.locator("[data-map-label]")).toHaveCount(0);
 
   await page.goto(`/p/hopkins-grove/hopkins-grove/map?phase=initial&feature=${provisionalId}`);
   const unnumbered = page.getByRole("region", { name: "Details for Map plot" });

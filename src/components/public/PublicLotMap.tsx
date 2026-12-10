@@ -206,11 +206,14 @@ const LOCAL_PREVIEW_GEOMETRY_COLOR = "#596f98";
 const MIN_ZOOM = 1;
 const MAX_ZOOM = 4;
 const HOPKINS_MAP_ASPECT = 5700 / 4800;
+const CEIBA_LOGO_URL = "https://ceibabelize.com/wp-content/uploads/2021/02/Ceiba-Logo-bold-color-ceiba-web-320.webp";
+// Detection L-258 extends over printed plots 895 and 896. Leave the fill
+// off until the next map package corrects the outline.
+const HOPKINS_CREEKVIEW_UNALIGNED_REF = "c9e040d0-c6c9-4540-9f22-a325a48b0d36";
 // Reviewed 775-outline bounds are x 7.60–95.04% and y 3.75–80.00% of the
 // 5700 × 4800 source image. Centering at 1.065 leaves a small margin around
 // the boundary plots and the access roads visible in the source plan.
 const HOPKINS_DEFAULT_ZOOM = 1.065;
-const HOPKINS_LABEL_ZOOM = HOPKINS_DEFAULT_ZOOM + 0.5;
 const HOPKINS_PRINTED_PLAN_ZOOM = MAX_ZOOM - 0.5;
 const HOPKINS_ZOOM_STEP = 0.25;
 
@@ -906,7 +909,6 @@ export function PublicLotMap({
   const zoomStep = isHopkinsStandalone ? HOPKINS_ZOOM_STEP : 0.5;
   // At close zoom, the source plan supplies the numbers and measurements.
   const hopkinsSimplifiedPlan = isHopkinsStandalone && zoom < HOPKINS_PRINTED_PLAN_ZOOM;
-  const showHopkinsPlotNumbers = hopkinsSimplifiedPlan && zoom >= HOPKINS_LABEL_ZOOM;
 
   const correctionReviewTitle = correctionMapLayer?.title;
   const correctionReviewImageUrl = correctionMapLayer?.imageUrl;
@@ -1092,10 +1094,8 @@ export function PublicLotMap({
   const mapTitle = reviewPending || hostedDemoMap
     ? correctionMapLayer?.title ?? demoDisplayName
     : correctionMapLayer?.title ?? (payload?.branding.company_name || payload?.tenant.name || "Lot availability");
-  const mapHeaderLogo = headerLogoUrl || payload?.branding.logo_url || null;
-  // The published Hopkins project payload does not have a separate company
-  // logo URL. Reuse the existing Ceiba wordmark embedded in the native plan
-  // raster for this standalone header; no synthetic branding is introduced.
+  const publishedHeaderLogo = headerLogoUrl || payload?.branding.logo_url;
+  const mapHeaderLogo = publishedHeaderLogo || CEIBA_LOGO_URL;
   const mapHeaderTitle = isHopkinsStandalone ? payload?.project?.name ?? "Hopkins Grove" : mapTitle;
 
   // A keyboard search result or map option opens the same detail card as a
@@ -1105,9 +1105,9 @@ export function PublicLotMap({
     const target = detailsFocusTargetRef.current;
     if (target !== null && focusLotKey === target) {
       detailsFocusTargetRef.current = null;
-      (previewLayout ? detailsPanelRef.current : cardRef.current)?.focus();
+      (previewLayout ? detailsPanelRef.current : cardRef.current)?.focus({ preventScroll: isHopkinsStandalone });
     }
-  }, [detailsFocusRevision, focusLotKey, previewLayout]);
+  }, [detailsFocusRevision, focusLotKey, isHopkinsStandalone, previewLayout]);
 
   // Reveal-on-select with card padding: while a lot is selected, the pan
   // clamp gains room equal to the card's overlap on each edge it touches
@@ -1117,6 +1117,7 @@ export function PublicLotMap({
   // Zoom is never touched, and this runs only when selection/zoom/layout
   // changes — never while the user pans, so it can't fight manual gestures.
   useEffect(() => {
+    if (isHopkinsStandalone) return;
     const cur = cardPadRef.current;
     if (focusLotKey == null) {
       if (cur.left !== 0 || cur.right !== 0 || cur.top !== 0 || cur.bottom !== 0) {
@@ -1206,7 +1207,7 @@ export function PublicLotMap({
     // Moving the map opposite to the desired screen shift of the point.
     setPan(clampPanTo(p.x - moveX, p.y - moveY, z, vbH, pads));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focusLotKey, zoom, expanded]);
+  }, [focusLotKey, zoom, expanded, isHopkinsStandalone]);
 
   const viewBoxH = mapViewBoxHeight(imageAspect);
   const yScale = viewBoxH / 100;
@@ -1226,7 +1227,6 @@ export function PublicLotMap({
   const svgRef = useRef<SVGSVGElement | null>(null);
   const hopkinsRaster = useHopkinsDisplayRaster(hopkinsInitialRaster, svgRef, !loading && !error, zoom);
   const displayRasterUrl = hopkinsInitialRaster ? hopkinsRaster.url : masterplanUrl;
-  const mapHeaderPlanLogo = isHopkinsStandalone && !mapHeaderLogo ? displayRasterUrl : null;
   // Gesture model: NO setPointerCapture anywhere (capture retargets the
   // follow-up click to the capturing element, which broke selection).
   // pointerdown records target+position, window-level move/up listeners run
@@ -1824,14 +1824,15 @@ export function PublicLotMap({
       }
     >
       {theme.cssUrl ? <link rel="stylesheet" href={theme.cssUrl} /> : null}
+      {isHopkinsStandalone && isHopkinsHostedMap ? (
+        <div className="flex min-h-10 shrink-0 flex-wrap items-center justify-center gap-x-1 border-b border-[#e5e0d6] bg-[#f7f5ef] px-3 py-2 text-center text-xs text-[#2d2317] sm:text-sm" role="note">
+          <strong>Hopkins Grove demo.</strong>
+          {showPrices ? <span>Prices shown are reference prices from the Hopkins Grove PDF.</span> : null}
+        </div>
+      ) : null}
       <div className="relative z-30 flex flex-wrap items-center gap-2 border-b border-border bg-card px-4 py-2.5 sm:px-5">
-        {isHopkinsStandalone && mapHeaderLogo ? (
-          <img src={mapHeaderLogo} alt={headerLogoAlt || "Hopkins Grove logo"} data-testid="hopkins-map-header-logo" className="mr-1 h-8 max-w-28 shrink-0 object-contain" />
-        ) : null}
-        {mapHeaderPlanLogo ? (
-          <svg data-testid="hopkins-map-header-logo" role="img" aria-label="Ceiba Realty & Development logo" className="mr-1 h-9 w-28 shrink-0" viewBox="3950 1360 1010 425" preserveAspectRatio="xMidYMid meet">
-            <image href={mapHeaderPlanLogo} x={0} y={0} width={5700} height={4800} preserveAspectRatio="none" />
-          </svg>
+        {isHopkinsStandalone ? (
+          <img src={mapHeaderLogo} alt={(publishedHeaderLogo && headerLogoAlt) || "Ceiba Realty & Development logo"} referrerPolicy="no-referrer" data-testid="hopkins-map-header-logo" className="mr-1 h-8 w-28 shrink-0 object-contain" />
         ) : null}
         <div className="mr-auto flex min-w-0 flex-wrap items-center gap-x-2">
           <strong className="block max-w-full truncate text-base font-semibold tracking-tight text-primary">
@@ -2359,6 +2360,8 @@ export function PublicLotMap({
                 const hovered = parcel.local_key === hoveredLocalKey;
                 const picked = pickMode && selected;
                 const localPreviewChild = localPreviewMode && Boolean(parcel.local_preview);
+                const showHopkinsTierFill = hopkinsSimplifiedPlan && parcel.tier_color_hex
+                  && parcel.map_feature_ref !== HOPKINS_CREEKVIEW_UNALIGNED_REF;
                 return (
                   <MapPolygon
                     key={parcel.local_key}
@@ -2366,7 +2369,7 @@ export function PublicLotMap({
                     coordinates={polygon}
                     coordinateScale={{ y: yScale }}
                     fill={isHopkinsHostedMap && parcel.tier_color_hex ? style.fill : hostedDemoMap ? selected ? "var(--lotmap-accent)" : style.fill : selected ? "var(--lotmap-accent)" : correctionMapLayer ? review.fill : localPreviewChild ? LOCAL_PREVIEW_GEOMETRY_COLOR : "none"}
-                    fillOpacity={isHopkinsStandalone ? hopkinsSimplifiedPlan && parcel.tier_color_hex ? 0.6 : 0 : isHopkinsHostedMap ? 0 : hostedDemoMap ? selected ? 0.3 : 0.18 : selected ? 0.32 : correctionMapLayer ? 0.13 : localPreviewChild ? 0.1 : 0}
+                    fillOpacity={isHopkinsStandalone ? showHopkinsTierFill ? 0.6 : 0 : isHopkinsHostedMap ? 0 : hostedDemoMap ? selected ? 0.3 : 0.18 : selected ? 0.32 : correctionMapLayer ? 0.13 : localPreviewChild ? 0.1 : 0}
                     stroke={selectedMapPreference ? "#0f172a" : selected && isHopkinsHostedMap ? "#17221d" : picked ? "#1d4ed8" : selected ? "var(--lotmap-accent)" : correctionMapLayer ? review.stroke : localPreviewChild ? LOCAL_PREVIEW_GEOMETRY_COLOR : style.stroke}
                     strokeWidth={selectedMapPreference ? 2.4 : selected && isHopkinsHostedMap ? 2 : selected ? 3.5 : hovered || picked ? 1.6 : localPreviewChild ? 1.8 : reviewPending ? 1.1 : isHopkinsStandalone ? hopkinsSimplifiedPlan ? 0.75 : 0.9 : isHopkinsHostedMap ? 1.05 : 0.8}
                     strokeLinejoin="round"
@@ -2396,7 +2399,8 @@ export function PublicLotMap({
                 onKeyDown={handleMapKeyDown}
                 onFocus={() => {
                   setMapKeyboardFocused(true);
-                  if (mapCursorParcel) centerMapLotIfHidden(mapCursorParcel);
+                  // A tap focuses the listbox before pointerup selects the plot.
+                  if (!isHopkinsStandalone && mapCursorParcel) centerMapLotIfHidden(mapCursorParcel);
                 }}
                 onBlur={() => setMapKeyboardFocused(false)}
               >
@@ -2588,17 +2592,11 @@ export function PublicLotMap({
               ) : null}
               {visibleParcels.map((parcel) => {
                     if (correctionMapLayer) return null;
-                    // Keep one crisp vector label for the selected lot (or,
-                    // with no selection, the hovered lot). The source plat
-                    // already prints the rest, so avoid duplicating every
-                    // label. The transparent hit layer stays active for all lots. The
-                    // fs*zoom readability gate below still hides lots that
-                    // would render unreadably small.
-                    const isFocused = parcel.local_key === (focusLotKey ?? hoveredLocalKey);
-                    const showNearbyDemoLabels = localPreviewMode && zoom >= 2.2;
-                    if (isHopkinsHostedMap && !isHopkinsStandalone && !isFocused) return null;
-                    if (isHopkinsStandalone && !showHopkinsPlotNumbers) return null;
-                    if (!isFocused && !showNearbyDemoLabels && !isHopkinsStandalone) return null;
+                    // On the standalone Hopkins map, only the selected plot
+                    // can receive a verified number over the printed plan.
+                    const labelKey = isHopkinsStandalone ? focusLotKey : focusLotKey ?? hoveredLocalKey;
+                    const showNearbyDemoLabels = !isHopkinsStandalone && !isHopkinsHostedMap && localPreviewMode && zoom >= 2.2;
+                    if (parcel.local_key !== labelKey && !showNearbyDemoLabels) return null;
                     const polygon = Array.isArray(parcel.map_polygon) ? parcel.map_polygon : [];
                     if (polygon.length < 3) return null;
                     const xs = polygon.map((p) => p.x);
