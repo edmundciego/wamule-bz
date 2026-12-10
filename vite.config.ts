@@ -1,4 +1,5 @@
 import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { join, normalize, resolve } from "node:path";
 import { createSyntheticReviewManifest } from "./e2e/fixtures/map-review-synthetic/create-manifest.mjs";
 import { defineConfig, type Plugin } from "vite";
@@ -157,6 +158,39 @@ function correctionWorkspacePlugin(): Plugin {
   };
 }
 
-export default defineConfig({
-  plugins: [react(), e2eFixturePlugin(), correctionWorkspacePlugin()],
+export default defineConfig(({ command }) => {
+  const source = process.env.WAMULE_HOPKINS_RASTER_PATH;
+  const plugins = [react(), e2eFixturePlugin(), correctionWorkspacePlugin()];
+  if (command !== "build" || !source) {
+    return { plugins, define: { __HOPKINS_DISPLAY_RENDITIONS__: "null" } };
+  }
+
+  const directory = resolve("out/hopkins-display");
+  execFileSync("python3", [
+    "scripts/build-hopkins-display.py", "--source", resolve(source), "--output", directory,
+  ], { stdio: "inherit" });
+  const manifest = JSON.parse(readFileSync(join(directory, "build-manifest.json"), "utf8")) as {
+    published_raster: string;
+    native: { file: string };
+    overview: { file: string; width: number }[];
+  };
+  const assetName = (file: string) => `assets/public-plan/${file}`;
+  plugins.push({
+    name: "wamule-hopkins-display",
+    generateBundle() {
+      for (const { file } of [manifest.native, ...manifest.overview]) {
+        this.emitFile({ type: "asset", fileName: assetName(file), source: readFileSync(join(directory, file)) });
+      }
+    },
+  });
+  return {
+    plugins,
+    define: {
+      __HOPKINS_DISPLAY_RENDITIONS__: JSON.stringify({
+        publishedRaster: manifest.published_raster,
+        native: `/${assetName(manifest.native.file)}`,
+        overview: manifest.overview.map(({ width, file }) => ({ width, url: `/${assetName(file)}` })),
+      }),
+    },
+  };
 });

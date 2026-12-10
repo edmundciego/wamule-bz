@@ -10,6 +10,7 @@ import {
 import type { ParcelStatus } from "../../types/database";
 import { PublicInquiryModal } from "./PublicInquiryModal";
 import { MapPolygon, MapRasterLayer } from "../map/MapPolygon";
+import { hasHopkinsDisplayRaster, useHopkinsDisplayRaster } from "../../lib/useHopkinsDisplayRaster";
 import hopkinsTierSource from "../../../map-input/hopkins.tiers.json";
 import { hasHopkinsReferencePricing, hopkinsPriceUnit, publicHopkinsPrintedNumber, resolveHopkinsReferencePrice } from "../../lib/referencePlotPricing.mjs";
 import type { CorrectionMapLayer, CorrectionReviewStatus } from "../map/correctionMapLayer";
@@ -211,6 +212,7 @@ const HOPKINS_MAP_ASPECT = 5700 / 4800;
 const HOPKINS_DEFAULT_ZOOM = 1.065;
 const HOPKINS_LABEL_ZOOM = HOPKINS_DEFAULT_ZOOM + 0.5;
 const HOPKINS_PRINTED_PLAN_ZOOM = MAX_ZOOM - 0.5;
+const HOPKINS_ZOOM_STEP = 0.25;
 
 function centeredMapPan(zoom: number, viewBoxH: number): { x: number; y: number } {
   return { x: (100 - 100 / zoom) / 2, y: (viewBoxH - viewBoxH / zoom) / 2 };
@@ -287,7 +289,7 @@ function formatRecordedArea(parcel: PublicLotParcel): string | null {
   return `${formatted} ${unitLabel}`;
 }
 
-function HopkinsPricingLegend({ defaultOpen = true }: { defaultOpen?: boolean }) {
+function HopkinsPricingLegend({ defaultOpen = true, standalone = false }: { defaultOpen?: boolean; standalone?: boolean }) {
   return (
     <details open={defaultOpen} className="shrink-0 rounded-lg border border-border bg-background" data-testid="hopkins-pricing-legend">
       <summary className="focus-ring min-h-11 cursor-pointer list-none px-3 py-2 text-sm font-semibold text-foreground [&::-webkit-details-marker]:hidden">
@@ -309,7 +311,7 @@ function HopkinsPricingLegend({ defaultOpen = true }: { defaultOpen?: boolean })
                   <li key={key} className="grid grid-cols-[0.75rem_minmax(0,1fr)_auto] items-start gap-1.5 text-xs leading-4 sm:gap-2">
                     <span className="mt-0.5 h-3 w-3 rounded-sm border border-black/20" style={{ backgroundColor: tier.fill }} aria-hidden="true" />
                     <span className="min-w-0">
-                      <span className="block font-semibold text-foreground">{hopkinsTierLabel(tier)}</span>
+                      <span className="block font-semibold text-foreground">{standalone ? tier.label : hopkinsTierLabel(tier)}</span>
                       {unit ? <span className="text-muted-foreground">{unit}</span> : null}
                       {"source_label" in tier ? <span className="sr-only">, {key}</span> : null}
                     </span>
@@ -320,16 +322,22 @@ function HopkinsPricingLegend({ defaultOpen = true }: { defaultOpen?: boolean })
             </ul>
           </section>
         ))}
-        <p className="mt-3 border-t border-border pt-2 text-xs leading-4 text-muted-foreground">
+        {standalone ? (
+          <p className="mt-3 border-t border-border pt-2 text-[11px] leading-4 text-muted-foreground">
+            BZD reference prices · Verified corners +{new Intl.NumberFormat("en-US").format(hopkinsTierSource.source_pricing.corner_premium)}
+          </p>
+        ) : <p className="mt-3 border-t border-border pt-2 text-xs leading-4 text-muted-foreground">
           BZD reference amounts only; the source plan prints “$” without naming a currency. The BZD {new Intl.NumberFormat("en-US").format(hopkinsTierSource.source_pricing.corner_premium)} corner premium applies only to independently verified corner plots. Highway Front has no stated size basis.
-        </p>
+        </p>}
         <p className="mt-2 flex items-center gap-1.5 border-t border-border pt-2 text-xs font-medium text-muted-foreground">
-          <span className="inline-block h-3 w-4 rounded-sm border-2 border-white bg-transparent shadow-[0_0_0_1px_#17221d]" aria-hidden="true" />
+          <span className={standalone
+            ? "inline-block h-0.5 w-5 rounded-full bg-[#17221d] ring-1 ring-white"
+            : "inline-block h-3 w-4 rounded-sm border-2 border-white bg-transparent shadow-[0_0_0_1px_#17221d]"} aria-hidden="true" />
           Selected plot outline
         </p>
-        <p className="mt-2 text-xs leading-4 text-muted-foreground">
+        {standalone ? null : <p className="mt-2 text-xs leading-4 text-muted-foreground">
           Source plan note: “{hopkinsTierSource.source_pricing.financing_source_note}.” Terms and current availability are not verified.
-        </p>
+        </p>}
       </div>
     </details>
   );
@@ -893,7 +901,9 @@ export function PublicLotMap({
   const reviewPending = reviewPendingDemo || localPreviewMode;
   const hostedDemoMap = basePayload?.map_experience_mode === "demo";
   const isHopkinsHostedMap = hasHopkinsReferencePricing(basePayload);
+  const hopkinsInitialRaster = isHopkinsStandalone && isHopkinsHostedMap && phaseSlug === "initial" ? masterplanUrl : null;
   const minimumZoom = isHopkinsStandalone && isHopkinsHostedMap ? HOPKINS_DEFAULT_ZOOM : MIN_ZOOM;
+  const zoomStep = isHopkinsStandalone ? HOPKINS_ZOOM_STEP : 0.5;
   // At close zoom, the source plan supplies the numbers and measurements.
   const hopkinsSimplifiedPlan = isHopkinsStandalone && zoom < HOPKINS_PRINTED_PLAN_ZOOM;
   const showHopkinsPlotNumbers = hopkinsSimplifiedPlan && zoom >= HOPKINS_LABEL_ZOOM;
@@ -1019,11 +1029,11 @@ export function PublicLotMap({
     const selection = hit ?? labelHit;
     if (selection) {
       setInternalSelectedKey(selection.local_key);
-      if (previewLayout) zoomToParcel(selection);
+      if (previewLayout && !isHopkinsStandalone) zoomToParcel(selection);
       onSelectLot?.(selection);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [payload, previewLayout, imageAspect, initialLotNumber, initialFeatureRef, correctionMapLayer?.selectedKey, localPreviewMode, hostedDemoMap]);
+  }, [payload, previewLayout, imageAspect, initialLotNumber, initialFeatureRef, correctionMapLayer?.selectedKey, localPreviewMode, hostedDemoMap, isHopkinsStandalone]);
 
   // Probe the masterplan's intrinsic aspect so the viewBox matches it.
   // (The image itself lives *inside* the SVG below, so zoom/pan move the
@@ -1031,6 +1041,10 @@ export function PublicLotMap({
   // the source aspect, so either URL probes identically.)
   useEffect(() => {
     const url = masterplanUrl;
+    if (hasHopkinsDisplayRaster(hopkinsInitialRaster)) {
+      setImageAspect(HOPKINS_MAP_ASPECT);
+      return;
+    }
     if (!url) {
       setImageAspect(isHopkinsStandalone ? HOPKINS_MAP_ASPECT : null);
       return;
@@ -1046,7 +1060,7 @@ export function PublicLotMap({
     return () => {
       cancelled = true;
     };
-  }, [isHopkinsStandalone, masterplanUrl]);
+  }, [isHopkinsStandalone, masterplanUrl, hopkinsInitialRaster]);
 
   const highlighted = selectedLocalKeys ?? (internalSelectedKey !== null ? [internalSelectedKey] : []);
   // Tenant theme (allowlisted server-side; built-in defaults until the
@@ -1082,7 +1096,6 @@ export function PublicLotMap({
   // The published Hopkins project payload does not have a separate company
   // logo URL. Reuse the existing Ceiba wordmark embedded in the native plan
   // raster for this standalone header; no synthetic branding is introduced.
-  const mapHeaderPlanLogo = isHopkinsStandalone && !mapHeaderLogo ? masterplanUrl : null;
   const mapHeaderTitle = isHopkinsStandalone ? payload?.project?.name ?? "Hopkins Grove" : mapTitle;
 
   // A keyboard search result or map option opens the same detail card as a
@@ -1211,6 +1224,9 @@ export function PublicLotMap({
     typeof window === "undefined" ? false : window.innerWidth < 640,
   );
   const svgRef = useRef<SVGSVGElement | null>(null);
+  const hopkinsRaster = useHopkinsDisplayRaster(hopkinsInitialRaster, svgRef, !loading && !error, zoom);
+  const displayRasterUrl = hopkinsInitialRaster ? hopkinsRaster.url : masterplanUrl;
+  const mapHeaderPlanLogo = isHopkinsStandalone && !mapHeaderLogo ? displayRasterUrl : null;
   // Gesture model: NO setPointerCapture anywhere (capture retargets the
   // follow-up click to the capturing element, which broke selection).
   // pointerdown records target+position, window-level move/up listeners run
@@ -1675,7 +1691,7 @@ export function PublicLotMap({
     setInternalSelectedKey(parcel.local_key);
     if (correctionMapLayer && parcel.correction_key) correctionMapLayer.onSelect(parcel.correction_key);
     onSelectLot?.(parcel);
-    if (previewLayout || correctionMapLayer) zoomToParcel(parcel);
+    if ((previewLayout && !isHopkinsStandalone) || correctionMapLayer) zoomToParcel(parcel);
     if (onToggleLot && parcel.sales_selectable === true && parcel.status === "Available" && parcel.public_ref) onToggleLot(parcel);
     if (typeof onToggleMapFeature === "function" && parcel.map_feature_ref) onToggleMapFeature(parcel);
   }
@@ -1760,9 +1776,9 @@ export function PublicLotMap({
             )}
           </svg>
         </button>
-        <button type="button" aria-label="Zoom in" disabled={zoom >= MAX_ZOOM} onClick={() => zoomBy(0.5)}
+        <button type="button" aria-label="Zoom in" disabled={zoom >= MAX_ZOOM} onClick={() => zoomBy(zoomStep)}
           className="focus-ring h-11 w-11 rounded-md border border-border bg-card text-sm font-bold shadow disabled:cursor-not-allowed disabled:bg-card disabled:text-muted-foreground disabled:opacity-100">+</button>
-        <button type="button" aria-label="Zoom out" disabled={zoom <= minimumZoom} onClick={() => zoomBy(-0.5)}
+        <button type="button" aria-label="Zoom out" disabled={zoom <= minimumZoom} onClick={() => zoomBy(-zoomStep)}
           className="focus-ring h-11 w-11 rounded-md border border-border bg-card text-sm font-bold shadow disabled:cursor-not-allowed disabled:bg-card disabled:text-muted-foreground disabled:opacity-100">−</button>
         <button type="button" aria-label="Reset zoom" onClick={resetZoom}
           className="focus-ring h-11 w-11 rounded-md border border-border bg-card text-sm font-bold shadow">⟲</button>
@@ -2223,10 +2239,10 @@ export function PublicLotMap({
                   ? "Polygon trace mode. Tap to add a boundary point; drag to pan the source drawing."
                   : "Polygon drawing paused. Choose Start Next Polygon before tracing another child; drag to pan the source drawing."
                 : "Lot map. Drag to pan; use the controls or pinch to zoom."}</title>
-              {masterplanUrl ? (
-                <g opacity={hopkinsSimplifiedPlan ? 0.34 : 1} data-testid={isHopkinsStandalone ? "hopkins-plan-raster" : undefined}>
+              {displayRasterUrl ? (
+                <g opacity={1} data-testid={isHopkinsStandalone ? "hopkins-plan-raster" : undefined}>
                   <MapRasterLayer
-                    src={masterplanUrl}
+                    src={displayRasterUrl}
                     x={0}
                     y={0}
                     width={100}
@@ -2235,7 +2251,7 @@ export function PublicLotMap({
                   />
                 </g>
               ) : null}
-              {isHopkinsHostedMap && (!isHopkinsStandalone || hopkinsSimplifiedPlan) ? (
+              {isHopkinsHostedMap && (!isHopkinsStandalone || (displayRasterUrl && !hopkinsRaster.cleaned)) ? (
                 <rect
                   data-testid="hopkins-printed-price-card-mask"
                   aria-hidden="true"
@@ -2246,7 +2262,7 @@ export function PublicLotMap({
                   height={viewBoxH * HOPKINS_PRINTED_PRICE_CARD.heightFraction}
                   rx={HOPKINS_PRINTED_PRICE_CARD.rx}
                   ry={viewBoxH * HOPKINS_PRINTED_PRICE_CARD.ryFraction}
-                  fill="hsl(var(--muted))"
+                  fill={isHopkinsStandalone ? "#fff" : "hsl(var(--muted))"}
                 />
               ) : null}
               {nonInteractiveMapAreas.length > 0 ? (
@@ -2261,7 +2277,7 @@ export function PublicLotMap({
                         coordinates={polygon}
                         coordinateScale={{ y: yScale }}
                         fill="#e4e0d8"
-                        fillOpacity={hopkinsSimplifiedPlan ? 0.64 : 0.28}
+                        fillOpacity={0}
                         stroke="#7b756b"
                         strokeWidth={1.1}
                         strokeDasharray="4 3"
@@ -2286,7 +2302,7 @@ export function PublicLotMap({
                         coordinates={polygon}
                         coordinateScale={{ y: yScale }}
                         fill="#d6d3cd"
-                        fillOpacity={hopkinsSimplifiedPlan ? 0.84 : 0.52}
+                        fillOpacity={0}
                         stroke="#6b6b66"
                         strokeWidth={1.15}
                         strokeLinejoin="round"
@@ -2350,7 +2366,7 @@ export function PublicLotMap({
                     coordinates={polygon}
                     coordinateScale={{ y: yScale }}
                     fill={isHopkinsHostedMap && parcel.tier_color_hex ? style.fill : hostedDemoMap ? selected ? "var(--lotmap-accent)" : style.fill : selected ? "var(--lotmap-accent)" : correctionMapLayer ? review.fill : localPreviewChild ? LOCAL_PREVIEW_GEOMETRY_COLOR : "none"}
-                    fillOpacity={isHopkinsStandalone ? hopkinsSimplifiedPlan ? 0.92 : 0 : isHopkinsHostedMap ? 0 : hostedDemoMap ? selected ? 0.3 : 0.18 : selected ? 0.32 : correctionMapLayer ? 0.13 : localPreviewChild ? 0.1 : 0}
+                    fillOpacity={isHopkinsStandalone ? hopkinsSimplifiedPlan && parcel.tier_color_hex ? 0.6 : 0 : isHopkinsHostedMap ? 0 : hostedDemoMap ? selected ? 0.3 : 0.18 : selected ? 0.32 : correctionMapLayer ? 0.13 : localPreviewChild ? 0.1 : 0}
                     stroke={selectedMapPreference ? "#0f172a" : selected && isHopkinsHostedMap ? "#17221d" : picked ? "#1d4ed8" : selected ? "var(--lotmap-accent)" : correctionMapLayer ? review.stroke : localPreviewChild ? LOCAL_PREVIEW_GEOMETRY_COLOR : style.stroke}
                     strokeWidth={selectedMapPreference ? 2.4 : selected && isHopkinsHostedMap ? 2 : selected ? 3.5 : hovered || picked ? 1.6 : localPreviewChild ? 1.8 : reviewPending ? 1.1 : isHopkinsStandalone ? hopkinsSimplifiedPlan ? 0.75 : 0.9 : isHopkinsHostedMap ? 1.05 : 0.8}
                     strokeLinejoin="round"
@@ -3098,7 +3114,7 @@ export function PublicLotMap({
                 </p>
               </section>
             )}
-            {isHopkinsHostedMap && showPrices ? <HopkinsPricingLegend defaultOpen={!isHopkinsStandalone || !smallPhone} /> : null}
+            {isHopkinsHostedMap && showPrices ? <HopkinsPricingLegend defaultOpen={!isHopkinsStandalone || !smallPhone} standalone={isHopkinsStandalone} /> : null}
           </aside>
         ) : null}
       </div>

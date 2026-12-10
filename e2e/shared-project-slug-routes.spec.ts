@@ -286,15 +286,23 @@ test("Hopkins shows only verified plot numbers and carries reference pricing int
       project: { slug: scope.projectSlug, name: projectName },
       phase: { slug: scope.phaseSlug, name: "Initial" },
       map_experience_mode: "demo", branding: { company_name: "Ceiba" },
+      masterplan_image_url: "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='5700'%20height='4800'/%3E",
       parcels: [],
       features: [{
         map_feature_ref: outlineId, demo_label: generatedLabel, source_tier_key: "premium",
+        feature_kind: "demo_plot", selection_eligible: true, inquiry_eligible: true,
         source_printed_lot_number_candidate: verifiedNumber, source_printed_lot_number_status: "source-image-cross-checked",
         map_polygon: [{ x: 15, y: 15 }, { x: 35, y: 15 }, { x: 35, y: 35 }, { x: 15, y: 35 }],
       }, {
         map_feature_ref: provisionalId, demo_label: "Plot 195", source_tier_key: "standard",
+        feature_kind: "demo_plot", selection_eligible: true,
         source_printed_lot_number_candidate: provisionalNumber, source_printed_lot_number_status: "ocr-match-pending-human-review",
         map_polygon: [{ x: 55, y: 15 }, { x: 75, y: 15 }, { x: 75, y: 35 }, { x: 55, y: 35 }],
+      }, {
+        map_feature_ref: "50000000-0000-4000-8000-000000000033",
+        demo_label: "Park / Open space",
+        feature_kind: "common_area", selection_eligible: false,
+        map_polygon: [{ x: 20, y: 45 }, { x: 40, y: 45 }, { x: 40, y: 65 }, { x: 20, y: 65 }],
       }],
     } });
   });
@@ -346,12 +354,26 @@ test("Hopkins shows only verified plot numbers and carries reference pricing int
 
   await page.goto("/p/hopkins-grove/hopkins-grove/map?phase=initial");
   await expect(page.getByRole("combobox", { name: "Project phase" })).toHaveCount(0);
-  await expect(page.getByTestId("hopkins-pricing-legend")).toHaveJSProperty("open", true);
+  const standaloneLegend = page.getByTestId("hopkins-pricing-legend");
+  if (!await standaloneLegend.evaluate((element) => (element as HTMLDetailsElement).open)) {
+    await standaloneLegend.locator("summary").click();
+  }
+  await expect(standaloneLegend).toHaveJSProperty("open", true);
+  await expect(standaloneLegend.getByText("Access Road · Orange tier")).toBeVisible();
+  await expect(standaloneLegend.getByText("Access Road · Purple tier")).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("hopkins-price-guide.png") });
+  const frame = page.getByRole("group", { name: "Interactive lot map" });
+  await expect(frame.getByTestId("hopkins-plan-raster")).toHaveAttribute("opacity", "1");
+  await expect(frame.locator("[data-open-space-feature]")).toHaveAttribute("fill-opacity", "0");
+  await expect(frame.locator("polygon[data-lot-key][fill-opacity='0.6']").first()).toBeAttached();
+  const overview = await frame.getAttribute("viewBox");
+  if (!overview) throw new Error("The map has no overview viewport.");
   const options = page.getByRole("listbox", { name: "Hopkins Grove plots" });
+  await expect(options.getByRole("option")).toHaveCount(2);
   await options.getByRole("option", { name: "Select Plot 821", exact: true }).click();
   const standaloneDetails = page.getByRole("region", { name: "Details for Plot 821" });
   await expect(standaloneDetails).toBeVisible();
+  await expect(frame).toHaveAttribute("viewBox", overview);
   for (const name of ["Zoom to Plot 821", "Get more info about this plot", "Apply with this plot"]) {
     const action = standaloneDetails.getByRole("button", { name, exact: true });
     await action.scrollIntoViewIfNeeded();
@@ -360,6 +382,8 @@ test("Hopkins shows only verified plot numbers and carries reference pricing int
   await expect.poll(() => new URL(page.url()).searchParams.get("feature")).toBe(outlineId);
   expect(new URL(page.url()).searchParams.has("lot")).toBe(false);
   await page.screenshot({ path: testInfo.outputPath("hopkins-plot-821.png") });
+  await standaloneDetails.getByRole("button", { name: "Zoom to Plot 821", exact: true }).click();
+  await expect(frame).not.toHaveAttribute("viewBox", overview);
 
   await page.goto(`/p/hopkins-grove/hopkins-grove/map?phase=initial&feature=${provisionalId}`);
   const unnumbered = page.getByRole("region", { name: "Details for Map plot" });
