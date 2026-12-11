@@ -216,6 +216,8 @@ const HOPKINS_CREEKVIEW_UNALIGNED_REF = "c9e040d0-c6c9-4540-9f22-a325a48b0d36";
 const HOPKINS_DEFAULT_ZOOM = 1.065;
 const HOPKINS_PRINTED_PLAN_ZOOM = MAX_ZOOM - 0.5;
 const HOPKINS_ZOOM_STEP = 0.25;
+// Match the md breakpoint at which the map details move into the sidebar.
+const PRICE_GUIDE_SIDEBAR_BREAKPOINT = 768;
 
 function centeredMapPan(zoom: number, viewBoxH: number): { x: number; y: number } {
   return { x: (100 - 100 / zoom) / 2, y: (viewBoxH - viewBoxH / zoom) / 2 };
@@ -505,8 +507,8 @@ export function PublicLotMap({
   );
   const [toast, setToast] = useState<string | null>(null);
   const [geometryDraft, setGeometryDraft] = useState<Array<{ x: number; y: number }> | null>(null);
-  const [smallPhone, setSmallPhone] = useState<boolean>(() =>
-    typeof window === "undefined" ? false : window.innerWidth <= 480,
+  const [compactPriceGuide, setCompactPriceGuide] = useState(() =>
+    typeof window !== "undefined" && window.innerWidth < PRICE_GUIDE_SIDEBAR_BREAKPOINT,
   );
   const containerRef = useRef<HTMLDivElement | null>(null);
   const toggleRef = useRef<HTMLButtonElement | null>(null);
@@ -579,7 +581,7 @@ export function PublicLotMap({
   useEffect(() => {
     function onResize() {
       setNarrow(window.innerWidth < 640);
-      setSmallPhone(window.innerWidth <= 480);
+      setCompactPriceGuide(window.innerWidth < PRICE_GUIDE_SIDEBAR_BREAKPOINT);
     }
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
@@ -3112,7 +3114,7 @@ export function PublicLotMap({
                 </p>
               </section>
             )}
-            {isHopkinsHostedMap && showPrices ? <HopkinsPricingLegend defaultOpen={!isHopkinsStandalone || !smallPhone} standalone={isHopkinsStandalone} /> : null}
+            {isHopkinsHostedMap && showPrices ? <HopkinsPricingLegend defaultOpen={!compactPriceGuide} standalone={isHopkinsStandalone} /> : null}
           </aside>
         ) : null}
       </div>
