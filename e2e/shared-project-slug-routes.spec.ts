@@ -313,7 +313,11 @@ test("Hopkins shows only verified plot numbers and carries reference pricing int
   const map = page.getByRole("region", { name: "Explore the project map" });
   await expect(map.getByLabel("Demo map")).toHaveCount(0);
   const legend = map.getByTestId("hopkins-pricing-legend");
-  await expect(legend).toHaveJSProperty("open", true);
+  const viewport = page.viewportSize();
+  if (!viewport) throw new Error("Expected a configured viewport.");
+  const guideOpenByDefault = viewport.width >= 768;
+  await expect(legend).toHaveJSProperty("open", guideOpenByDefault);
+  if (!guideOpenByDefault) await legend.locator("summary").click();
   await expect(legend.getByRole("listitem")).toHaveCount(7);
   const lastCommercialPrice = legend.getByText("BZD 125,000");
   await lastCommercialPrice.scrollIntoViewIfNeeded();
@@ -356,10 +360,12 @@ test("Hopkins shows only verified plot numbers and carries reference pricing int
   await expect(page.getByRole("note").filter({ hasText: "Hopkins Grove demo." })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Project phase" })).toHaveCount(0);
   const standaloneLegend = page.getByTestId("hopkins-pricing-legend");
-  if (!await standaloneLegend.evaluate((element) => (element as HTMLDetailsElement).open)) {
-    await standaloneLegend.locator("summary").click();
-  }
+  await expect(standaloneLegend).toHaveJSProperty("open", guideOpenByDefault);
+  await page.setViewportSize({ width: 640, height: viewport.height });
+  await expect(standaloneLegend).toHaveJSProperty("open", false);
+  await standaloneLegend.locator("summary").click();
   await expect(standaloneLegend).toHaveJSProperty("open", true);
+  await page.setViewportSize(viewport);
   await expect(standaloneLegend.getByText("Access Road · Orange tier")).toBeVisible();
   await expect(standaloneLegend.getByText("Access Road · Purple tier")).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("hopkins-price-guide.png") });
