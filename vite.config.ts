@@ -1,5 +1,6 @@
 import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { join, normalize, resolve } from "node:path";
 import { createSyntheticReviewManifest } from "./e2e/fixtures/map-review-synthetic/create-manifest.mjs";
 import { defineConfig, type Plugin } from "vite";
@@ -161,25 +162,31 @@ function correctionWorkspacePlugin(): Plugin {
 export default defineConfig(({ command }) => {
   const source = process.env.WAMULE_HOPKINS_RASTER_PATH;
   const plugins = [react(), e2eFixturePlugin(), correctionWorkspacePlugin()];
-  if (command !== "build" || !source) {
+  if (command !== "build") {
     return { plugins, define: { __HOPKINS_DISPLAY_RENDITIONS__: "null" } };
   }
 
-  const directory = resolve("out/hopkins-display");
-  execFileSync("python3", [
-    "scripts/build-hopkins-display.py", "--source", resolve(source), "--output", directory,
-  ], { stdio: "inherit" });
+  const directory = resolve(source ? "out/hopkins-display" : "map-input/hopkins-display");
+  if (source) {
+    execFileSync("python3", [
+      "scripts/build-hopkins-display.py", "--source", resolve(source), "--output", directory,
+    ], { stdio: "inherit" });
+  }
   const manifest = JSON.parse(readFileSync(join(directory, "build-manifest.json"), "utf8")) as {
     published_raster: string;
-    native: { file: string };
-    overview: { file: string; width: number }[];
+    native: { file: string; sha256: string };
+    overview: { file: string; width: number; sha256: string }[];
   };
   const assetName = (file: string) => `assets/public-plan/${file}`;
   plugins.push({
     name: "wamule-hopkins-display",
     generateBundle() {
-      for (const { file } of [manifest.native, ...manifest.overview]) {
-        this.emitFile({ type: "asset", fileName: assetName(file), source: readFileSync(join(directory, file)) });
+      for (const { file, sha256 } of [manifest.native, ...manifest.overview]) {
+        const data = readFileSync(join(directory, file));
+        if (createHash("sha256").update(data).digest("hex") !== sha256) {
+          throw new Error(`Hopkins display asset does not match its manifest: ${file}`);
+        }
+        this.emitFile({ type: "asset", fileName: assetName(file), source: data });
       }
     },
   });

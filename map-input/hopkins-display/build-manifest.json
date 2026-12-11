@@ -1,0 +1,81 @@
+{
+  "command": [
+    "python3",
+    "scripts/build-hopkins-display.py",
+    "--source",
+    "<verified-lossless-raster>",
+    "--output",
+    "out/hopkins-display"
+  ],
+  "libwebp_version": "1.4.0",
+  "source_sha256": "8bad0f35082071660bdb90d154f7673e2625b4146ad07c193fceaf4c8e47c9b9",
+  "source_dimensions": [
+    5700,
+    4800
+  ],
+  "published_raster": "hopkins-d82e5880371e8de7.webp",
+  "price_card_removed": true,
+  "price_card_bounds": [
+    201,
+    2776,
+    1354,
+    4624
+  ],
+  "overview_filter": "Lanczos",
+  "overview_adjustments": {
+    "brightness": 1.04,
+    "contrast": 1.07,
+    "saturation": 1.04,
+    "laplacian": 0.55
+  },
+  "overview_encoding": {
+    "format": "WebP",
+    "quality": 88,
+    "method": 6
+  },
+  "native_encoding": {
+    "format": "WebP",
+    "lossless": true,
+    "method": 6
+  },
+  "native": {
+    "file": "46d398b883c9d9af-native.webp",
+    "sha256": "46d398b883c9d9af90d0780edbc9e3adff18d7b433b6c118a5a783a9b355d21d",
+    "width": 5700,
+    "height": 4800,
+    "bytes": 4325082
+  },
+  "overview": [
+    {
+      "halving_widths": [
+        2850,
+        1425
+      ],
+      "file": "1fdf45186749416c-1200.webp",
+      "sha256": "1fdf45186749416cd167d17f119774b8440afe2c5efd64fa9e1fe1c4a2efb95f",
+      "width": 1200,
+      "height": 1011,
+      "bytes": 312516
+    },
+    {
+      "halving_widths": [
+        2850
+      ],
+      "file": "f0a4370a69c11b52-1800.webp",
+      "sha256": "f0a4370a69c11b52e364ea7fa41f1eb3f23c0ec5c6ffa9eae03046b270df4f3b",
+      "width": 1800,
+      "height": 1516,
+      "bytes": 561694
+    },
+    {
+      "halving_widths": [
+        2850
+      ],
+      "file": "e07d5f571513d8f8-2400.webp",
+      "sha256": "e07d5f571513d8f81793337de5c0eace61865d884a38392910e400fa27ca41bf",
+      "width": 2400,
+      "height": 2021,
+      "bytes": 841616
+    }
+  ]
+}
